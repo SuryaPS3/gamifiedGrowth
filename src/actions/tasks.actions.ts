@@ -1,0 +1,170 @@
+"use server";
+
+/**
+ * TASK SERVER ACTIONS — Routine RPG
+ *
+ * Create, update, archive tasks and manage categorization rules.
+ * Server always re-normalizes the learned keyword (fix K3).
+ * Server verifies attribute/specialization ownership (fix K5).
+ */
+
+import { db } from "@/db/client";
+import { tasks, attributes, specializations, userCategorizationRules } from "@/db/schema";
+import { requireUser } from "@/lib/session";
+import { CreateTaskSchema, UpsertCategorizationRuleSchema } from "@/lib/validators";
+import { normalizeText } from "@/lib/categorizer";
+import { and, eq } from "drizzle-orm";
+
+type ActionResult<T = void> =
+  | { success: true; data: T }
+  | { success: false; error: string };
+
+/** Create a new habit or debuff task */
+export async function createTaskAction(input: unknown): Promise<ActionResult<{ taskId: string }>> {
+  const user = await requireUser();
+
+  const parsed = CreateTaskSchema.safeParse(input);
+  if (!parsed.success) {
+    return { success: false, error: parsed.error.errors[0].message };
+  }
+  const { title, attributeId, specializationId, xpValue, isDebuff, frequency, learnedKeyword, wasOverridden } = parsed.data;
+
+  // Verify attribute is owned by this user and not archived
+  const [attr] = await db
+    .select({ id: attributes.id })
+    .from(attributes)
+    .where(and(eq(attributes.id, attributeId), eq(attributes.userId, user.id), eq(attributes.isArchived, false)))
+    .limit(1);
+
+  if (!attr) {
+    return { success: false, error: "Attribute not found or archived." };
+  }
+
+  // Verify specialization ownership if provided
+  if (specializationId) {
+    const [spec] = await db
+      .select({ id: specializations.id })
+      .from(specializations)
+      .where(
+        and(
+          eq(specializations.id, specializationId),
+          eq(specializations.userId, user.id),
+          eq(specializations.attributeId, attributeId), // must belong to parent attr
+          eq(specializations.isArchived, false)
+        )
+      )
+      .limit(1);
+
+    if (!spec) {
+      return { success: false, error: "Specialization not found or archived." };
+    }
+  }
+
+  // Store xp_value as negative for debuffs
+  const finalXpValue = isDebuff ? -Math.abs(xpValue) : Math.abs(xpValue);
+
+  const [newTask] = await db
+    .insert(tasks)
+    .values({
+      userId: user.id,
+      attributeId,
+      specializationId: specializationId ?? null,
+      title,
+      xpValue: finalXpValue,
+      isDebuff,
+      frequency,
+    })
+    .returning({ id: tasks.id });
+
+  // Save personal rule if user overrode or manually tagged (fix K3)
+  if (wasOverridden && learnedKeyword) {
+    const normalizedKeyword = normalizeText(learnedKeyword).slice(0, 80);
+    if (normalizedKeyword.length > 0) {
+      await db
+        .insert(userCategorizationRules)
+        .values({
+          userId: user.id,
+          keyword: normalizedKeyword,
+          attributeId,
+          specializationId: specializationId ?? null,
+          isDebuff,
+          source: "learned",
+          updatedAt: new Date(),
+        })
+        .onConflictDoUpdate({
+          target: [userCategorizationRules.userId, userCategorizationRules.keyword],
+          set: {
+            attributeId,
+            specializationId: specializationId ?? null,
+            isDebuff,
+            updatedAt: new Date(),
+          },
+        });
+    }
+  }
+
+  return { success: true, data: { taskId: newTask.id } };
+}
+
+/** Archive a task (never hard-delete — protects XP history via ON DELETE RESTRICT) */
+export async function archiveTaskAction(taskId: string): Promise<ActionResult> {
+  const user = await requireUser();
+
+  await db
+    .update(tasks)
+    .set({ archivedAt: new Date() })
+    .where(and(eq(tasks.id, taskId), eq(tasks.userId, user.id)));
+
+  return { success: true, data: undefined };
+}
+
+/** Manually upsert a categorization rule from Settings */
+export async function upsertCategorizationRuleAction(
+  input: unknown
+): Promise<ActionResult> {
+  const user = await requireUser();
+
+  const parsed = UpsertCategorizationRuleSchema.safeParse(input);
+  if (!parsed.success) {
+    return { success: false, error: parsed.error.errors[0].message };
+  }
+  const { keyword, attributeId, specializationId, isDebuff, source } = parsed.data;
+
+  // Verify attribute ownership
+  const [attr] = await db
+    .select({ id: attributes.id })
+    .from(attributes)
+    .where(and(eq(attributes.id, attributeId), eq(attributes.userId, user.id)))
+    .limit(1);
+
+  if (!attr) return { success: false, error: "Attribute not found." };
+
+  await db
+    .insert(userCategorizationRules)
+    .values({
+      userId: user.id,
+      keyword,
+      attributeId,
+      specializationId: specializationId ?? null,
+      isDebuff,
+      source,
+      updatedAt: new Date(),
+    })
+    .onConflictDoUpdate({
+      target: [userCategorizationRules.userId, userCategorizationRules.keyword],
+      set: { attributeId, specializationId: specializationId ?? null, isDebuff, source, updatedAt: new Date() },
+    });
+
+  return { success: true, data: undefined };
+}
+
+/** Delete a personal rule by ID */
+export async function deleteCategorizationRuleAction(ruleId: string): Promise<ActionResult> {
+  const user = await requireUser();
+
+  await db
+    .delete(userCategorizationRules)
+    .where(and(eq(userCategorizationRules.id, ruleId), eq(userCategorizationRules.userId, user.id)));
+
+  return { success: true, data: undefined };
+}
