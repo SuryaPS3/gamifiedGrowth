@@ -1,0 +1,79 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    --rpg-bg: #0a0b0f;
+    --rpg-surface: #12141a;
+    --rpg-card: #1a1d26;
+    --rpg-border: #2a2d3a;
+    --rpg-accent: #7c3aed;
+    --rpg-gold: #f59e0b;
+    --rpg-emerald: #10b981;
+    --rpg-rose: #f43f5e;
+    --rpg-text: #e2e8f0;
+    --rpg-muted: #64748b;
+  }
+
+  * {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+  }
+
+  html {
+    background-color: var(--rpg-bg);
+    color: var(--rpg-text);
+    font-family: "Inter", system-ui, sans-serif;
+    /* Prevent zoom on input focus (mobile) */
+    touch-action: manipulation;
+  }
+
+  body {
+    background-color: var(--rpg-bg);
+    min-height: 100dvh;
+    overscroll-behavior: none;
+  }
+
+  /* Custom scrollbar */
+  ::-webkit-scrollbar {
+    width: 4px;
+  }
+  ::-webkit-scrollbar-track {
+    background: var(--rpg-bg);
+  }
+  ::-webkit-scrollbar-thumb {
+    background: var(--rpg-border);
+    border-radius: 2px;
+  }
+}
+
+@layer components {
+  .rpg-card {
+    @apply bg-rpg-card border border-rpg-border rounded-2xl;
+  }
+
+  .rpg-btn-primary {
+    @apply bg-rpg-accent hover:bg-violet-500 text-white font-semibold
+           rounded-xl px-6 py-3 transition-all duration-200 active:scale-95;
+  }
+
+  .rpg-btn-ghost {
+    @apply border border-rpg-border hover:border-rpg-accent text-rpg-muted hover:text-rpg-text
+           rounded-xl px-4 py-2 transition-all duration-200 text-sm;
+  }
+
+  .xp-bar {
+    @apply h-2 rounded-full bg-rpg-border overflow-hidden;
+  }
+
+  .xp-bar-fill {
+    @apply h-full rounded-full transition-all duration-700 ease-out;
+  }
+
+  /* Tab bar safe area for iOS PWA */
+  .tab-bar-safe {
+    padding-bottom: calc(env(safe-area-inset-bottom) + 0.5rem);
+  }
+}
