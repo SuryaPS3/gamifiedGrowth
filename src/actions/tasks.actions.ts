@@ -8,6 +8,7 @@
  * Server verifies attribute/specialization ownership (fix K5).
  */
 
+import { revalidatePath } from "next/cache";
 import { db } from "@/db/client";
 import { tasks, attributes, specializations, userCategorizationRules } from "@/db/schema";
 import { requireUser } from "@/lib/session";
@@ -103,6 +104,8 @@ export async function createTaskAction(input: unknown): Promise<ActionResult<{ t
     }
   }
 
+  revalidatePath("/dashboard");
+  revalidatePath("/settings");
   return { success: true, data: { taskId: newTask.id } };
 }
 
@@ -115,6 +118,8 @@ export async function archiveTaskAction(taskId: string): Promise<ActionResult> {
     .set({ archivedAt: new Date() })
     .where(and(eq(tasks.id, taskId), eq(tasks.userId, user.id)));
 
+  revalidatePath("/dashboard");
+  revalidatePath("/settings");
   return { success: true, data: undefined };
 }
 
@@ -129,6 +134,10 @@ export async function upsertCategorizationRuleAction(
     return { success: false, error: parsed.error.errors[0].message };
   }
   const { keyword, attributeId, specializationId, isDebuff, source } = parsed.data;
+  const normalizedKeyword = normalizeText(keyword).slice(0, 80);
+  if (!normalizedKeyword) {
+    return { success: false, error: "Keyword must contain valid letters or words." };
+  }
 
   // Verify attribute ownership
   const [attr] = await db
@@ -143,7 +152,7 @@ export async function upsertCategorizationRuleAction(
     .insert(userCategorizationRules)
     .values({
       userId: user.id,
-      keyword,
+      keyword: normalizedKeyword,
       attributeId,
       specializationId: specializationId ?? null,
       isDebuff,
@@ -155,6 +164,8 @@ export async function upsertCategorizationRuleAction(
       set: { attributeId, specializationId: specializationId ?? null, isDebuff, source, updatedAt: new Date() },
     });
 
+  revalidatePath("/dashboard");
+  revalidatePath("/settings");
   return { success: true, data: undefined };
 }
 
@@ -166,5 +177,7 @@ export async function deleteCategorizationRuleAction(ruleId: string): Promise<Ac
     .delete(userCategorizationRules)
     .where(and(eq(userCategorizationRules.id, ruleId), eq(userCategorizationRules.userId, user.id)));
 
+  revalidatePath("/dashboard");
+  revalidatePath("/settings");
   return { success: true, data: undefined };
 }

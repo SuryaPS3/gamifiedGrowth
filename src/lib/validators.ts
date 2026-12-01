@@ -109,6 +109,17 @@ export const UseRestShieldSchema = z.object({
   reason: z.enum(["sick", "travel", "other"]).optional(),
 });
 
+export const UpdateProfileSchema = z.object({
+  timezone: z.string().min(1).max(64).refine((tz) => {
+    try {
+      Intl.DateTimeFormat(undefined, { timeZone: tz });
+      return true;
+    } catch {
+      return false;
+    }
+  }, "Invalid IANA timezone"),
+});
+
 // Type exports
 export type RegisterInput = z.infer<typeof RegisterSchema>;
 export type LoginInput = z.infer<typeof LoginSchema>;

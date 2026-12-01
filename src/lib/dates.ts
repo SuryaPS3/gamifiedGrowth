@@ -8,47 +8,77 @@
 import { formatInTimeZone } from "date-fns-tz";
 import { subDays } from "date-fns";
 
-/** Get today's date string in the user's timezone: 'YYYY-MM-DD' */
-export function getTodayInTimezone(timezone: string): string {
-  return formatInTimeZone(new Date(), timezone, "yyyy-MM-dd");
+/** Parse a 'YYYY-MM-DD' date string strictly as UTC midnight (no local TZ drift) */
+function parseDateUtc(dateStr: string): Date {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateStr);
+  if (!match) return new Date(NaN);
+  return new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3])));
 }
 
-/** Get current ISO week key: '2026-W48' */
-export function getISOWeekKey(timezone: string): string {
-  const dateStr = formatInTimeZone(new Date(), timezone, "yyyy-MM-dd");
-  const date = new Date(dateStr);
-  return formatInTimeZone(date, timezone, "yyyy-'W'ww");
+/** Get today's date string in the user's timezone: 'YYYY-MM-DD' */
+export function getTodayInTimezone(timezone: string, now: Date = new Date()): string {
+  return formatInTimeZone(now, timezone, "yyyy-MM-dd");
+}
+
+/**
+ * Get current ISO week key in the user's timezone: '2026-W49'
+ * Uses ISO week-numbering year (RRRR) + ISO week (II) directly in the target TZ.
+ */
+export function getISOWeekKey(timezone: string, now: Date = new Date()): string {
+  return formatInTimeZone(now, timezone, "RRRR-'W'II");
+}
+
+/**
+ * Get the Monday–Sunday date bounds ('YYYY-MM-DD') of the current ISO week
+ * in the user's timezone. Used for Rest Shield weekly allowance checks.
+ */
+export function getISOWeekBounds(
+  timezone: string,
+  now: Date = new Date()
+): { weekStart: string; weekEnd: string } {
+  const todayStr = getTodayInTimezone(timezone, now);
+  // ISO day of week: 1 (Mon) .. 7 (Sun)
+  const isoDay = Number(formatInTimeZone(now, timezone, "i"));
+  const todayUtc = parseDateUtc(todayStr);
+  const mondayMs = todayUtc.getTime() - (isoDay - 1) * 86_400_000;
+  const sundayMs = mondayMs + 6 * 86_400_000;
+  return {
+    weekStart: new Date(mondayMs).toISOString().slice(0, 10),
+    weekEnd: new Date(sundayMs).toISOString().slice(0, 10),
+  };
 }
 
 /** Get period_key for a given frequency */
 export function getPeriodKey(
   frequency: "daily" | "weekly" | "one_off",
-  timezone: string
+  timezone: string,
+  now: Date = new Date()
 ): string {
-  if (frequency === "daily") return getTodayInTimezone(timezone);
-  if (frequency === "weekly") return getISOWeekKey(timezone);
+  if (frequency === "daily") return getTodayInTimezone(timezone, now);
+  if (frequency === "weekly") return getISOWeekKey(timezone, now);
   return "once";
 }
 
 /** Get the last N days as 'YYYY-MM-DD' strings (for consistency chart) */
-export function getLastNDays(n: number, timezone: string): string[] {
-  const today = new Date();
+export function getLastNDays(n: number, timezone: string, now: Date = new Date()): string[] {
   const days: string[] = [];
   for (let i = n - 1; i >= 0; i--) {
-    days.push(formatInTimeZone(subDays(today, i), timezone, "yyyy-MM-dd"));
+    days.push(formatInTimeZone(subDays(now, i), timezone, "yyyy-MM-dd"));
   }
   return days;
 }
 
-/** Check if a backfill date is within the allowed window (2 days back) */
+/** Check if a backfill date ('YYYY-MM-DD') is within the allowed window (default 2 days back) */
 export function isValidBackfillDate(
   logDate: string,
   timezone: string,
-  maxDaysBack = 2
+  maxDaysBack = 2,
+  now: Date = new Date()
 ): boolean {
-  const today = getTodayInTimezone(timezone);
-  const todayDate = new Date(today);
-  const targetDate = new Date(logDate);
+  const todayStr = getTodayInTimezone(timezone, now);
+  const todayDate = parseDateUtc(todayStr);
+  const targetDate = parseDateUtc(logDate);
+  if (Number.isNaN(targetDate.getTime())) return false;
   const diffDays = Math.round(
     (todayDate.getTime() - targetDate.getTime()) / (1000 * 60 * 60 * 24)
   );

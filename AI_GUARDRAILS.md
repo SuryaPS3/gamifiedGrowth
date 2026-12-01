@@ -250,14 +250,16 @@ Server-side validation only. Never trust client-supplied `logDate` without this 
 │   │   ├── categorizer.lexicon.ts    # ⭐ Keyword → system_key mappings + debuff triggers
 │   │   ├── categorizer.ts            # ⭐ 4-layer classifyTask() — deterministic, testable
 │   │   ├── session.ts                # DB session create/verify/destroy
-│   │   ├── dates.ts                  # Timezone-aware date helpers (always use these)
+│   │   ├── rate-limit.ts             # Postgres-backed sliding/fixed window auth rate limiter
+│   │   ├── dates.ts                  # Timezone-aware date & ISO week helpers (always use these)
 │   │   ├── validators.ts             # Zod schemas shared by server + client
 │   │   └── dashboard.data.ts         # Server-side parallel DB fetcher for dashboard RSC
 │   │
 │   ├── actions/
-│   │   ├── auth.actions.ts           # register, login, logout (atomic transaction on register)
+│   │   ├── auth.actions.ts           # register, login (rate-limited), logout
 │   │   ├── logs.actions.ts           # completeTask (XP cap + badge), logDebuff
-│   │   └── tasks.actions.ts          # createTask, archiveTask, categorization rules CRUD
+│   │   ├── tasks.actions.ts          # createTask, archiveTask, categorization rules CRUD
+│   │   └── rest.actions.ts           # activateRestShieldAction, updateTimezoneAction
 │   │
 │   ├── app/
 │   │   ├── layout.tsx                # Root layout (Toaster, PWA meta)
@@ -267,19 +269,29 @@ Server-side validation only. Never trust client-supplied `logDate` without this 
 │   │   ├── login/page.tsx            # Login form (client component)
 │   │   ├── register/page.tsx         # Register form (client component)
 │   │   ├── dashboard/page.tsx        # ⭐ Main app page (Server Component + parallel fetches)
+│   │   ├── badges/page.tsx           # Badge Trophy Case page (earned + locked milestones)
+│   │   ├── settings/page.tsx         # Smart Keywords manager, quest archive, timezone, logout
 │   │   └── api/
-│   │       └── health/route.ts       # GET /api/health (public)
+│   │       ├── health/route.ts       # GET /api/health (public)
+│   │       └── badges/route.ts       # GET /api/badges (authenticated)
 │   │
 │   ├── components/
 │   │   ├── dashboard/
-│   │   │   ├── PlayerCard.tsx        # Radar chart + XP bar + badges + stat summary
-│   │   │   ├── DailyChecklist.tsx    # Habit task list with optimistic toggle
-│   │   │   └── QuickAddBar.tsx       # Live-categorized task creation form
+│   │   │   ├── PlayerCard.tsx        # Radar chart + XP bar + Rest Shield drawer + badges
+│   │   │   ├── DailyChecklist.tsx    # Habit task list (daily/weekly/one_off) + debuff drawer
+│   │   │   └── QuickAddBar.tsx       # Live-categorized task/debuff creation form
+│   │   ├── badges/
+│   │   │   └── BadgeTrophyCase.tsx   # Milestone badge showcase & next-milestone progress
+│   │   ├── settings/
+│   │   │   └── SettingsView.tsx      # Smart Keywords CRUD, archive quests, timezone, logout
 │   │   └── ui/
 │   │       └── BottomNav.tsx         # Fixed bottom tab bar (Home / Badges / Settings)
 │   │
 │   └── tests/
-│       └── engine.test.ts            # Unit tests: leveling engine + categorizer
+│       └── engine.test.ts            # Unit tests: leveling, categorizer, dates/period keys
+│
+├── scripts/
+│   └── simulate-xp.ts                # XP curve simulation (1.035 vs 1.02) — npm run simulate:xp
 ```
 
 ---

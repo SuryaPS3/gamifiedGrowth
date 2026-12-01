@@ -1,0 +1,369 @@
+"use client";
+
+import { useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
+import { toast } from "sonner";
+import {
+  upsertCategorizationRuleAction,
+  deleteCategorizationRuleAction,
+  archiveTaskAction,
+} from "@/actions/tasks.actions";
+import { updateTimezoneAction } from "@/actions/rest.actions";
+import { logoutAction } from "@/actions/auth.actions";
+import type {
+  Attribute,
+  Specialization,
+  Task,
+  UserCategorizationRule,
+} from "@/db/schema";
+import {
+  Sparkles,
+  Trash2,
+  Archive,
+  LogOut,
+  Plus,
+  Globe,
+  Shield,
+} from "lucide-react";
+import { clsx } from "clsx";
+
+interface SettingsViewProps {
+  email: string;
+  timezone: string;
+  restShieldsPerWeek: number;
+  attributes: Attribute[];
+  specializations: Specialization[];
+  tasks: Task[];
+  rules: UserCategorizationRule[];
+}
+
+const COMMON_TIMEZONES = [
+  "Asia/Kolkata",
+  "UTC",
+  "America/New_York",
+  "America/Los_Angeles",
+  "Europe/London",
+  "Asia/Tokyo",
+];
+
+export function SettingsView({
+  email,
+  timezone,
+  restShieldsPerWeek,
+  attributes,
+  specializations,
+  tasks,
+  rules,
+}: SettingsViewProps) {
+  const router = useRouter();
+  const [isPending, startTransition] = useTransition();
+
+  // Smart Keyword form state
+  const [keyword, setKeyword] = useState("");
+  const [attrId, setAttrId] = useState(attributes[0]?.id ?? "");
+  const [specId, setSpecId] = useState<string>("");
+  const [isDebuff, setIsDebuff] = useState(false);
+
+  // Timezone form state
+  const [tz, setTz] = useState(timezone);
+
+  const attrMap = new Map(attributes.map((a) => [a.id, a]));
+  const specMap = new Map(specializations.map((s) => [s.id, s]));
+  const filteredSpecs = specializations.filter((s) => s.attributeId === attrId);
+
+  function handleAddRule(e: React.FormEvent) {
+    e.preventDefault();
+    if (!keyword.trim() || !attrId) return;
+
+    startTransition(async () => {
+      const res = await upsertCategorizationRuleAction({
+        keyword: keyword.trim().toLowerCase(),
+        attributeId: attrId,
+        specializationId: specId || null,
+        isDebuff,
+        source: "manual",
+      });
+
+      if (res.success) {
+        toast.success(`Saved keyword "${keyword.trim().toLowerCase()}"`);
+        setKeyword("");
+        setSpecId("");
+        setIsDebuff(false);
+        router.refresh();
+      } else {
+        toast.error(res.error ?? "Could not save rule.");
+      }
+    });
+  }
+
+  function handleDeleteRule(ruleId: string) {
+    startTransition(async () => {
+      const res = await deleteCategorizationRuleAction(ruleId);
+      if (res.success) {
+        toast.success("Keyword removed.");
+        router.refresh();
+      } else {
+        toast.error(res.error ?? "Failed to delete keyword.");
+      }
+    });
+  }
+
+  function handleArchiveTask(task: Task) {
+    startTransition(async () => {
+      const res = await archiveTaskAction(task.id);
+      if (res.success) {
+        toast.success(`Archived "${task.title}" (XP history preserved)`);
+        router.refresh();
+      } else {
+        toast.error(res.error ?? "Could not archive task.");
+      }
+    });
+  }
+
+  function handleSaveTimezone(newTz: string) {
+    setTz(newTz);
+    startTransition(async () => {
+      const res = await updateTimezoneAction({ timezone: newTz });
+      if (res.success) {
+        toast.success(`Timezone set to ${newTz}`);
+        router.refresh();
+      } else {
+        toast.error(res.error ?? "Invalid timezone.");
+      }
+    });
+  }
+
+  const timezoneOptions = Array.from(new Set([timezone, ...COMMON_TIMEZONES]));
+
+  return (
+    <div className="space-y-5">
+      {/* Header */}
+      <div className="rpg-card p-5 flex items-center justify-between">
+        <div>
+          <h1 className="text-lg font-bold">Settings</h1>
+          <p className="text-xs text-rpg-muted">{email}</p>
+        </div>
+        <form action={logoutAction}>
+          <button
+            type="submit"
+            className="rpg-btn-ghost flex items-center gap-1.5 text-rpg-rose hover:border-rpg-rose"
+          >
+            <LogOut className="w-4 h-4" />
+            <span>Log out</span>
+          </button>
+        </form>
+      </div>
+
+      {/* Profile & Timezone */}
+      <div className="rpg-card p-5 space-y-3">
+        <div className="flex items-center gap-2">
+          <Globe className="w-4 h-4 text-rpg-sky" />
+          <h2 className="font-semibold text-sm">Timezone &amp; Shields</h2>
+        </div>
+
+        <div className="space-y-2">
+          <label className="text-xs text-rpg-muted block">
+            Local reset timezone (midnight reset for daily quests)
+          </label>
+          <select
+            value={tz}
+            disabled={isPending}
+            onChange={(e) => handleSaveTimezone(e.target.value)}
+            className="w-full bg-rpg-surface border border-rpg-border rounded-xl px-3 py-2.5
+                       text-sm text-rpg-text focus:outline-none focus:border-rpg-accent"
+          >
+            {timezoneOptions.map((t) => (
+              <option key={t} value={t}>
+                {t}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <div className="flex items-center gap-2 text-xs text-rpg-muted pt-1">
+          <Shield className="w-3.5 h-3.5 text-rpg-sky" />
+          <span>Weekly Rest Shields allowance: {restShieldsPerWeek} / week</span>
+        </div>
+      </div>
+
+      {/* My Smart Keywords (Layer 1 Rules) */}
+      <div className="rpg-card p-5 space-y-4">
+        <div className="flex items-center gap-2">
+          <Sparkles className="w-4 h-4 text-rpg-accent" />
+          <div>
+            <h2 className="font-semibold text-sm">My Smart Keywords</h2>
+            <p className="text-xs text-rpg-muted">
+              Layer 1 personal rules — always take priority in auto-categorization.
+            </p>
+          </div>
+        </div>
+
+        <form onSubmit={handleAddRule} className="space-y-2.5 bg-rpg-surface p-3.5 rounded-xl border border-rpg-border">
+          <input
+            value={keyword}
+            onChange={(e) => setKeyword(e.target.value)}
+            placeholder='Keyword or phrase (e.g. "dsa", "push day")'
+            className="w-full bg-rpg-bg border border-rpg-border rounded-lg px-3 py-2 text-xs
+                       text-rpg-text placeholder:text-rpg-muted focus:outline-none focus:border-rpg-accent"
+          />
+
+          <div className="grid grid-cols-2 gap-2">
+            <select
+              value={attrId}
+              onChange={(e) => {
+                setAttrId(e.target.value);
+                setSpecId("");
+              }}
+              className="bg-rpg-bg border border-rpg-border rounded-lg px-2.5 py-2 text-xs text-rpg-text"
+            >
+              {attributes.map((a) => (
+                <option key={a.id} value={a.id}>
+                  {a.name}
+                </option>
+              ))}
+            </select>
+
+            <select
+              value={specId}
+              onChange={(e) => setSpecId(e.target.value)}
+              className="bg-rpg-bg border border-rpg-border rounded-lg px-2.5 py-2 text-xs text-rpg-text"
+            >
+              <option value="">Direct (no spec)</option>
+              {filteredSpecs.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.name}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="flex items-center justify-between pt-1">
+            <label className="flex items-center gap-2 text-xs text-rpg-muted cursor-pointer">
+              <input
+                type="checkbox"
+                checked={isDebuff}
+                onChange={(e) => setIsDebuff(e.target.checked)}
+                className="rounded border-rpg-border"
+              />
+              <span>Mark as Debuff (-XP)</span>
+            </label>
+
+            <button
+              type="submit"
+              disabled={isPending || !keyword.trim()}
+              className="bg-rpg-accent hover:bg-violet-500 text-white text-xs font-semibold
+                         px-3 py-1.5 rounded-lg flex items-center gap-1 disabled:opacity-50"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              <span>Save Rule</span>
+            </button>
+          </div>
+        </form>
+
+        {rules.length === 0 ? (
+          <p className="text-xs text-rpg-muted text-center py-2">
+            No custom keywords saved yet. Override a suggestion or add one above!
+          </p>
+        ) : (
+          <div className="divide-y divide-rpg-border">
+            {rules.map((rule) => {
+              const attr = attrMap.get(rule.attributeId);
+              const spec = rule.specializationId
+                ? specMap.get(rule.specializationId)
+                : undefined;
+              return (
+                <div
+                  key={rule.id}
+                  className="py-2.5 flex items-center justify-between gap-2"
+                >
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2">
+                      <code className="text-xs font-mono text-rpg-text bg-rpg-surface px-2 py-0.5 rounded">
+                        {rule.keyword}
+                      </code>
+                      <span className="text-[10px] uppercase text-rpg-muted">
+                        {rule.source}
+                      </span>
+                      {rule.isDebuff && (
+                        <span className="text-[10px] text-rpg-rose font-semibold">
+                          DEBUFF
+                        </span>
+                      )}
+                    </div>
+                    <p className="text-xs text-rpg-muted mt-1">
+                      → {attr?.name ?? "Unknown"}
+                      {spec ? ` / ${spec.name}` : ""}
+                    </p>
+                  </div>
+
+                  <button
+                    type="button"
+                    disabled={isPending}
+                    onClick={() => handleDeleteRule(rule.id)}
+                    className="text-rpg-muted hover:text-rpg-rose p-1.5 rounded-lg transition-colors"
+                    title="Delete rule"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
+
+      {/* Active Quests Manager (Archive only — zero data loss) */}
+      <div className="rpg-card p-5 space-y-3">
+        <div>
+          <h2 className="font-semibold text-sm">Active Quests &amp; Debuffs</h2>
+          <p className="text-xs text-rpg-muted">
+            Archiving hides a quest from your checklist while keeping all earned XP intact.
+          </p>
+        </div>
+
+        {tasks.length === 0 ? (
+          <p className="text-xs text-rpg-muted text-center py-2">
+            No active quests.
+          </p>
+        ) : (
+          <div className="divide-y divide-rpg-border">
+            {tasks.map((t) => {
+              const attr = attrMap.get(t.attributeId);
+              return (
+                <div
+                  key={t.id}
+                  className="py-2.5 flex items-center justify-between gap-2"
+                >
+                  <div className="min-w-0">
+                    <p
+                      className={clsx(
+                        "text-sm font-medium truncate",
+                        t.isDebuff ? "text-rpg-rose" : "text-rpg-text"
+                      )}
+                    >
+                      {t.title}
+                    </p>
+                    <p className="text-xs text-rpg-muted">
+                      {attr?.name ?? "?"} · {t.frequency} ·{" "}
+                      {t.xpValue > 0 ? `+${t.xpValue}` : t.xpValue} XP
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={isPending}
+                    onClick={() => handleArchiveTask(t)}
+                    className="rpg-btn-ghost flex items-center gap-1 px-2.5 py-1.5 text-xs"
+                    title="Archive quest"
+                  >
+                    <Archive className="w-3.5 h-3.5" />
+                    <span>Archive</span>
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}

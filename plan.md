@@ -17,7 +17,7 @@ A mobile-first RPG habit tracker that turns your real-life daily routine into XP
 | Phase | Status | Target |
 |-------|--------|--------|
 | Phase 1 — Setup & Schema | ✅ **Done** | Nov 2026 |
-| Phase 2 — Core Loop + Leveling + Categorizer | 🔨 **In Progress** | Dec 2026 |
+| Phase 2 — Core Loop + Leveling + Categorizer | ✅ **Done** | Dec 2026 |
 | Phase 3 — Deploy + PWA Install | ⏳ Pending | Jan 2027 |
 | Phase 4 — Gamification Polish | ⏳ Pending | Feb 2027 |
 | Phase 5 — Public Launch | ⏳ Pending | Q2 2027 |
@@ -63,18 +63,18 @@ A mobile-first RPG habit tracker that turns your real-life daily routine into XP
 
 ---
 
-## Phase 2 — Core Loop Hardening 🔨
+## Phase 2 — Core Loop Hardening ✅
 
 > **Goal:** Everything works reliably. Tests pass. Mobile feels snappy.
 
 - [x] Use native `crypto.randomUUID()` for `clientOpId` generation (zero extra dependency)
-- [ ] Rate limiting on `/api/auth/register` + `/api/auth/login` (Upstash free tier or DB counter)
-- [ ] Run the XP curve simulation script to validate phase-2 math (review M2)
-- [ ] `GET /api/badges` route — Badge Trophy Case page
-- [ ] Rest Shield action + UI on Player Card
-- [ ] Weekly tasks support (period_key = ISO week)
-- [ ] Debuff logging drawer (from DailyChecklist debuff tap)
-- [ ] Categorization rules Settings page ("My Smart Keywords")
+- [x] Rate limiting on auth actions (`registerAction` + `loginAction` via Postgres `rate_limits` table)
+- [x] XP curve simulation script (`scripts/simulate-xp.ts` / `npm run simulate:xp`) to validate phase-2 math (review M2)
+- [x] `GET /api/badges` route + `/badges` Badge Trophy Case page
+- [x] Rest Shield action (`activateRestShieldAction`) + drawer UI on Player Card
+- [x] Weekly & one-off tasks support (`period_key = ISO week / once`, frequency picker + badges)
+- [x] Debuff logging drawer (from `DailyChecklist` debuff tap + `logDebuffAction`)
+- [x] Categorization rules Settings page (`/settings` — "My Smart Keywords", quest archive, timezone, logout)
 
 ---
 
