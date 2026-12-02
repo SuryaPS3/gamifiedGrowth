@@ -292,6 +292,13 @@ export const userCategorizationRules = pgTable(
   ]
 );
 
+// ─── RATE LIMITS (Auth brute-force protection across serverless instances) ────
+export const rateLimits = pgTable("rate_limits", {
+  key: varchar("key", { length: 160 }).primaryKey(),
+  count: integer("count").notNull().default(1),
+  resetAt: timestamp("reset_at", { withTimezone: true }).notNull(),
+});
+
 // ─── TYPE EXPORTS (inferred from schema) ─────────────────────────────────────
 export type User = typeof users.$inferSelect;
 export type NewUser = typeof users.$inferInsert;

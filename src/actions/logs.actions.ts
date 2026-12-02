@@ -15,6 +15,7 @@
  * - D3: Soft-void with voided_at for undo (not DELETE)
  */
 
+import { revalidatePath } from "next/cache";
 import { dbWs, db } from "@/db/client";
 import { taskLogs, tasks, attributes, badges, userBadges } from "@/db/schema";
 import { requireUser } from "@/lib/session";
@@ -35,6 +36,8 @@ export interface CompleteTaskResult {
     specialization?: { before: number; after: number };
   };
   levelUps?: Array<{ bucket: string; from: number; to: number }>;
+  levelDowns?: Array<{ bucket: string; from: number; to: number }>;
+  rawDebt?: number;
   newBadges?: Array<{ slug: string; name: string; icon: string }>;
 }
 
@@ -95,6 +98,8 @@ export async function completeTaskAction(
         overall: calculateLevel(overall, "overall").level,
         attribute: calculateLevel(attr, "attribute").level,
       };
+
+      revalidatePath("/dashboard");
 
       return {
         success: true,
@@ -262,6 +267,11 @@ export async function completeTaskAction(
       return { success: true, alreadyCompleted: true };
     }
 
+    revalidatePath("/dashboard");
+    if (result.newBadges && result.newBadges.length > 0) {
+      revalidatePath("/badges");
+    }
+
     return { success: true, ...result };
   } catch (err: unknown) {
     if (err instanceof Error) {
@@ -313,21 +323,31 @@ export async function logDebuffAction(input: unknown): Promise<CompleteTaskResul
     }).onConflictDoNothing(); // idempotency on client_op_id
 
     const afterTotals = await getXpTotals(user.id, task.attributeId, task.specializationId);
+    const overallBefore = calculateLevel(beforeTotals.overall, "overall").level;
+    const overallAfter = calculateLevel(afterTotals.overall, "overall").level;
+    const attrBefore = calculateLevel(beforeTotals.attr, "attribute").level;
+    const attrAfter = calculateLevel(afterTotals.attr, "attribute").level;
+
+    const levelDowns: Array<{ bucket: string; from: number; to: number }> = [];
+    if (overallAfter < overallBefore) {
+      levelDowns.push({ bucket: "overall", from: overallBefore, to: overallAfter });
+    }
+    if (attrAfter < attrBefore) {
+      levelDowns.push({ bucket: "attribute", from: attrBefore, to: attrAfter });
+    }
+
+    revalidatePath("/dashboard");
 
     return {
       success: true,
       xpAwarded,
       levels: {
-        overall: {
-          before: calculateLevel(beforeTotals.overall, "overall").level,
-          after: calculateLevel(afterTotals.overall, "overall").level,
-        },
-        attribute: {
-          before: calculateLevel(beforeTotals.attr, "attribute").level,
-          after: calculateLevel(afterTotals.attr, "attribute").level,
-        },
+        overall: { before: overallBefore, after: overallAfter },
+        attribute: { before: attrBefore, after: attrAfter },
       },
       levelUps: [],
+      levelDowns,
+      rawDebt: afterTotals.overall < 0 ? afterTotals.overall : undefined,
       newBadges: [],
     };
   } catch (err) {

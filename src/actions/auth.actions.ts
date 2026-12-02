@@ -17,6 +17,7 @@ import { db } from "@/db/client";
 import { users, attributes, specializations } from "@/db/schema";
 import { eq } from "drizzle-orm";
 import { createSession, destroySession } from "@/lib/session";
+import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
 import {
   RegisterSchema,
   LoginSchema,
@@ -36,6 +37,16 @@ export async function registerAction(input: RegisterInput): Promise<ActionResult
   const { email, password, timezone } = parsed.data;
 
   try {
+    // Rate limit registrations per IP (10 per 15 minutes)
+    const ip = await getClientIp();
+    const ipLimit = await checkRateLimit(`register:ip:${ip}`, 10, 900);
+    if (!ipLimit.allowed) {
+      return {
+        success: false,
+        error: `Too many attempts. Try again in ${Math.ceil(ipLimit.retryAfterSeconds / 60)} min.`,
+      };
+    }
+
     // Hash password with bcryptjs (12 rounds — balanced security/speed on Node)
     const passwordHash = await bcrypt.hash(password, 12);
 
@@ -112,6 +123,20 @@ export async function loginAction(input: LoginInput): Promise<ActionResult> {
   const { email, password } = parsed.data;
 
   try {
+    // Rate limit login attempts by IP (20/15m) and email (10/15m)
+    const ip = await getClientIp();
+    const [ipLimit, emailLimit] = await Promise.all([
+      checkRateLimit(`login:ip:${ip}`, 20, 900),
+      checkRateLimit(`login:email:${email}`, 10, 900),
+    ]);
+    if (!ipLimit.allowed || !emailLimit.allowed) {
+      const retrySec = Math.max(ipLimit.retryAfterSeconds, emailLimit.retryAfterSeconds);
+      return {
+        success: false,
+        error: `Too many login attempts. Try again in ${Math.ceil(retrySec / 60)} min.`,
+      };
+    }
+
     const result = await db
       .select()
       .from(users)

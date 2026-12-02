@@ -7,7 +7,14 @@
 
 import { describe, it, expect } from "vitest";
 import { calculateLevel, getNewlyUnlockedMilestoneLevels, simulateDays, thresholds } from "@/lib/leveling.engine";
-import { classifyTask, normalizeText } from "@/lib/categorizer";
+import { classifyTask, normalizeText, extractKeyword } from "@/lib/categorizer";
+import {
+  getTodayInTimezone,
+  getISOWeekKey,
+  getISOWeekBounds,
+  getPeriodKey,
+  isValidBackfillDate,
+} from "@/lib/dates";
 
 // ─── LEVELING ENGINE TESTS ────────────────────────────────────────────────────
 
@@ -175,5 +182,65 @@ describe("simulateDays", () => {
   it("Level 100 overall at 150 XP/day matches curve v1.0 (108,900 XP ≈ 2 years = 726 days)", () => {
     const days = simulateDays(150, 100, "overall");
     expect(days).toBe(726);
+  });
+});
+
+// ─── PHASE 2: CATEGORIZER EDGE CASES ──────────────────────────────────────────
+
+describe("categorizer — longest match, fuzzy typos, keyword extraction", () => {
+  it("extractKeyword strips durations and stopwords", () => {
+    expect(extractKeyword("30m of guitar practice today")).toBe("guitar");
+    expect(extractKeyword("45 min Push day session")).toBe("push day");
+  });
+
+  it("Longest n-gram match wins over single keyword", () => {
+    const r = classifyTask("no junk food tonight");
+    expect(r.systemAttrKey).toBe("discipline");
+    expect(r.isDebuff).toBe(false);
+  });
+
+  it("Layer 3 fuzzy match recovers common typos", () => {
+    const guitar = classifyTask("gutar");
+    expect(guitar.systemAttrKey).toBe("creativity");
+    expect(guitar.systemSpecKey).toBe("guitar");
+
+    const running = classifyTask("runing");
+    expect(running.systemAttrKey).toBe("endurance");
+    expect(running.systemSpecKey).toBe("running");
+  });
+});
+
+// ─── PHASE 2: TIMEZONE & PERIOD KEY TESTS ─────────────────────────────────────
+
+describe("dates — timezone & ISO week period keys", () => {
+  it("getTodayInTimezone respects user timezone vs UTC", () => {
+    // 2026-12-01 20:00 UTC is already 2026-12-02 01:30 in Asia/Kolkata (+05:30)
+    const instant = new Date("2026-12-01T20:00:00Z");
+    expect(getTodayInTimezone("UTC", instant)).toBe("2026-12-01");
+    expect(getTodayInTimezone("Asia/Kolkata", instant)).toBe("2026-12-02");
+  });
+
+  it("getISOWeekKey and getPeriodKey handle daily, weekly, one_off", () => {
+    const instant = new Date("2026-12-01T10:00:00Z"); // Tuesday, ISO week 49 of 2026
+    expect(getISOWeekKey("Asia/Kolkata", instant)).toBe("2026-W49");
+    expect(getPeriodKey("daily", "Asia/Kolkata", instant)).toBe("2026-12-01");
+    expect(getPeriodKey("weekly", "Asia/Kolkata", instant)).toBe("2026-W49");
+    expect(getPeriodKey("one_off", "Asia/Kolkata", instant)).toBe("once");
+  });
+
+  it("getISOWeekBounds returns Monday–Sunday bounds in user timezone", () => {
+    const instant = new Date("2026-12-01T10:00:00Z"); // Tuesday Dec 1, 2026
+    expect(getISOWeekBounds("Asia/Kolkata", instant)).toEqual({
+      weekStart: "2026-11-30",
+      weekEnd: "2026-12-06",
+    });
+  });
+
+  it("isValidBackfillDate enforces 2-day backfill window", () => {
+    const now = new Date("2026-12-03T10:00:00Z");
+    expect(isValidBackfillDate("2026-12-03", "Asia/Kolkata", 2, now)).toBe(true);
+    expect(isValidBackfillDate("2026-12-01", "Asia/Kolkata", 2, now)).toBe(true);
+    expect(isValidBackfillDate("2026-11-30", "Asia/Kolkata", 2, now)).toBe(false);
+    expect(isValidBackfillDate("2026-12-04", "Asia/Kolkata", 2, now)).toBe(false);
   });
 });

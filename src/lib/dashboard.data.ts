@@ -6,8 +6,9 @@
  *
  * Returns a fully computed PlayerCard payload:
  * - Overall level + all 8 attribute levels + specialization levels
- * - Today's tasks + their completion status
- * - 7-day consistency data
+ * - Today's tasks (daily, weekly, one_off) + current-period completion status
+ * - Today's debuff slip-up counts
+ * - 7-day consistency data (excluding rest days)
  * - Unlocked badges
  * - User's personal categorization rules (for client-side categorizer)
  */
@@ -18,8 +19,13 @@ import {
   userCategorizationRules, restDays
 } from "@/db/schema";
 import { calculateLevel } from "@/lib/leveling.engine";
-import { getTodayInTimezone, getLastNDays } from "@/lib/dates";
-import { eq, and, sum, isNull, gte, lte, sql } from "drizzle-orm";
+import {
+  getTodayInTimezone,
+  getLastNDays,
+  getISOWeekKey,
+  getISOWeekBounds,
+} from "@/lib/dates";
+import { eq, and, sum, isNull, inArray, gte, lte, sql } from "drizzle-orm";
 import type { User, Attribute, Specialization, Task, TaskLog } from "@/db/schema";
 
 export interface AttributeWithLevel extends Attribute {
@@ -30,13 +36,21 @@ export interface AttributeWithLevel extends Attribute {
   >;
 }
 
+export interface DashboardTask extends Task {
+  isCompletedToday: boolean;
+  todayLog?: TaskLog;
+  todayCount: number; // used for repeatable debuffs
+}
+
 export interface DashboardData {
   user: User;
   today: string;
+  currentWeekKey: string;
+  isRestDayToday: boolean;
   overallLevel: ReturnType<typeof calculateLevel>;
   overallXp: number;
   attributes: AttributeWithLevel[];
-  todaysTasks: Array<Task & { isCompletedToday: boolean; todayLog?: TaskLog }>;
+  todaysTasks: DashboardTask[];
   recentBadges: Array<{ badge: typeof badges.$inferSelect; awardedAt: Date }>;
   allBadges: Array<typeof badges.$inferSelect & { isUnlocked: boolean; awardedAt?: Date }>;
   consistency7Day: number;
@@ -48,8 +62,10 @@ export interface DashboardData {
 
 export async function getDashboardData(user: User): Promise<DashboardData> {
   const today = getTodayInTimezone(user.timezone);
+  const currentWeekKey = getISOWeekKey(user.timezone);
+  const { weekStart: isoWeekStart, weekEnd: isoWeekEnd } = getISOWeekBounds(user.timezone);
   const last7Days = getLastNDays(7, user.timezone);
-  const weekStart = last7Days[0];
+  const window7Start = last7Days[0];
 
   // ── Parallel DB queries ──────────────────────────────────────────────────
   const [
@@ -58,14 +74,15 @@ export async function getDashboardData(user: User): Promise<DashboardData> {
     xpByAttribute,
     xpBySpecialization,
     overallXpResult,
-    todayLogs,
+    currentPeriodLogs,
     activeTasks,
     unlockedBadgesRaw,
     allBadgesRaw,
     recentLogs7Day,
     rules,
     rulesVersionResult,
-    restDaysThisWeek,
+    restDaysThisIsoWeek,
+    restDaysLast7,
   ] = await Promise.all([
     // All active attributes for this user
     db.select().from(attributes)
@@ -93,9 +110,15 @@ export async function getDashboardData(user: User): Promise<DashboardData> {
       .from(taskLogs)
       .where(and(eq(taskLogs.userId, user.id), isNull(taskLogs.voidedAt))),
 
-    // Today's logs
+    // Active logs for current periods: today (daily/debuffs), current ISO week (weekly), once (one_off)
     db.select().from(taskLogs)
-      .where(and(eq(taskLogs.userId, user.id), eq(taskLogs.logDate, today), isNull(taskLogs.voidedAt))),
+      .where(
+        and(
+          eq(taskLogs.userId, user.id),
+          inArray(taskLogs.periodKey, [today, currentWeekKey, "once"]),
+          isNull(taskLogs.voidedAt)
+        )
+      ),
 
     // Active tasks (not archived)
     db.select().from(tasks)
@@ -116,12 +139,14 @@ export async function getDashboardData(user: User): Promise<DashboardData> {
     // 7-day log summary for consistency
     db.select({ logDate: taskLogs.logDate, taskId: taskLogs.taskId })
       .from(taskLogs)
-      .where(and(
-        eq(taskLogs.userId, user.id),
-        isNull(taskLogs.voidedAt),
-        gte(taskLogs.logDate, weekStart),
-        lte(taskLogs.logDate, today)
-      )),
+      .where(
+        and(
+          eq(taskLogs.userId, user.id),
+          isNull(taskLogs.voidedAt),
+          gte(taskLogs.logDate, window7Start),
+          lte(taskLogs.logDate, today)
+        )
+      ),
 
     // User's personal categorization rules
     db.select().from(userCategorizationRules)
@@ -133,9 +158,25 @@ export async function getDashboardData(user: User): Promise<DashboardData> {
       .from(userCategorizationRules)
       .where(eq(userCategorizationRules.userId, user.id)),
 
-    // Rest days this week
+    // Rest days in current ISO week (for shield allowance)
     db.select().from(restDays)
-      .where(and(eq(restDays.userId, user.id), gte(restDays.restDate, weekStart), lte(restDays.restDate, today))),
+      .where(
+        and(
+          eq(restDays.userId, user.id),
+          gte(restDays.restDate, isoWeekStart),
+          lte(restDays.restDate, isoWeekEnd)
+        )
+      ),
+
+    // Rest days in last 7 days (for 7-day consistency exclusion)
+    db.select().from(restDays)
+      .where(
+        and(
+          eq(restDays.userId, user.id),
+          gte(restDays.restDate, window7Start),
+          lte(restDays.restDate, today)
+        )
+      ),
   ]);
 
   // ── Compute overall XP & level ───────────────────────────────────────────
@@ -158,28 +199,49 @@ export async function getDashboardData(user: User): Promise<DashboardData> {
     return { ...attr, totalXp, levelResult, specializations: specs };
   });
 
-  // ── Build today's task list with completion status ────────────────────────
-  const completedTaskIds = new Set(todayLogs.map((l) => l.taskId));
-  const todayTaskLogMap = new Map(todayLogs.map((l) => [l.taskId, l]));
+  // ── Build task list with current-period completion status ────────────────
+  const logsByTaskAndPeriod = new Map<string, TaskLog>();
+  const todayDebuffCounts = new Map<string, number>();
 
-  const todaysTasks = activeTasks
-    .filter((t) => t.frequency === "daily" || t.frequency === "one_off")
-    .map((t) => ({
-      ...t,
-      isCompletedToday: completedTaskIds.has(t.id),
-      todayLog: todayTaskLogMap.get(t.id),
-    }));
+  for (const log of currentPeriodLogs) {
+    logsByTaskAndPeriod.set(`${log.taskId}:${log.periodKey}`, log);
+    if (log.logDate === today && log.xpBase < 0) {
+      todayDebuffCounts.set(log.taskId, (todayDebuffCounts.get(log.taskId) ?? 0) + 1);
+    }
+  }
+
+  const todaysTasks: DashboardTask[] = activeTasks
+    .filter((t) => {
+      if (t.isDebuff) return true;
+      if (t.frequency === "daily" || t.frequency === "weekly") return true;
+      // one_off: show if uncompleted, OR completed today (allows undo today)
+      const onceLog = logsByTaskAndPeriod.get(`${t.id}:once`);
+      return !onceLog || onceLog.logDate === today;
+    })
+    .map((t) => {
+      const targetPeriod =
+        t.frequency === "weekly" ? currentWeekKey : t.frequency === "one_off" ? "once" : today;
+      const periodLog = logsByTaskAndPeriod.get(`${t.id}:${targetPeriod}`);
+      return {
+        ...t,
+        isCompletedToday: !t.isDebuff && Boolean(periodLog),
+        todayLog: periodLog,
+        todayCount: todayDebuffCounts.get(t.id) ?? 0,
+      };
+    });
 
   // ── 7-Day Consistency % ──────────────────────────────────────────────────
-  // Scheduled tasks per day = active daily tasks
-  const dailyTaskCount = activeTasks.filter((t) => t.frequency === "daily").length;
-  const restDateSet = new Set(restDaysThisWeek.map((r) => r.restDate));
+  // Scheduled tasks per day = active daily positive habits
+  const dailyTaskCount = activeTasks.filter((t) => t.frequency === "daily" && !t.isDebuff).length;
+  const restDateSet = new Set(restDaysLast7.map((r) => r.restDate));
   let totalExpected = 0;
   let totalCompleted = 0;
   for (const day of last7Days) {
     if (restDateSet.has(day)) continue; // rest days excluded from consistency
     totalExpected += dailyTaskCount;
-    const completedOnDay = new Set(recentLogs7Day.filter((l) => l.logDate === day).map((l) => l.taskId)).size;
+    const completedOnDay = new Set(
+      recentLogs7Day.filter((l) => l.logDate === day).map((l) => l.taskId)
+    ).size;
     totalCompleted += Math.min(completedOnDay, dailyTaskCount);
   }
   const consistency7Day = totalExpected > 0 ? Math.round((totalCompleted / totalExpected) * 100) : 0;
@@ -201,6 +263,8 @@ export async function getDashboardData(user: User): Promise<DashboardData> {
   return {
     user,
     today,
+    currentWeekKey,
+    isRestDayToday: restDateSet.has(today),
     overallLevel,
     overallXp,
     attributes: attributesWithLevels,
@@ -210,7 +274,7 @@ export async function getDashboardData(user: User): Promise<DashboardData> {
     consistency7Day,
     categorizationRules: rules,
     rulesVersion: rulesVersionResult[0]?.maxUpdated ?? "0",
-    restShieldsUsedThisWeek: restDaysThisWeek.length,
+    restShieldsUsedThisWeek: restDaysThisIsoWeek.length,
     restShieldsMax: user.restShieldsPerWeek,
   };
 }

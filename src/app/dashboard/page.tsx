@@ -11,6 +11,7 @@ export default async function DashboardPage() {
   if (!user) redirect("/login");
 
   const data = await getDashboardData(user);
+  const totalUnlockedBadges = data.allBadges.filter((b) => b.isUnlocked).length;
 
   return (
     <main className="min-h-dvh bg-rpg-bg pb-24 max-w-lg mx-auto">
@@ -21,9 +22,12 @@ export default async function DashboardPage() {
           overallXp={data.overallXp}
           attributes={data.attributes}
           recentBadges={data.recentBadges}
+          totalUnlockedBadges={totalUnlockedBadges}
           consistency7Day={data.consistency7Day}
           restShieldsUsed={data.restShieldsUsedThisWeek}
           restShieldsMax={data.restShieldsMax}
+          isRestDayToday={data.isRestDayToday}
+          today={data.today}
           userName={data.user.email.split("@")[0]}
         />
       </section>
