@@ -19,13 +19,14 @@ import {
   userCategorizationRules, restDays
 } from "@/db/schema";
 import { calculateLevel } from "@/lib/leveling.engine";
+import { calculateEffectiveCompletionXp } from "@/lib/xp.engine";
 import {
   getTodayInTimezone,
   getLastNDays,
   getISOWeekKey,
   getISOWeekBounds,
 } from "@/lib/dates";
-import { eq, and, sum, isNull, inArray, gte, lte, sql } from "drizzle-orm";
+import { eq, and, sum, count, isNull, inArray, gte, lte, gt, sql } from "drizzle-orm";
 import type { User, Attribute, Specialization, Task, TaskLog } from "@/db/schema";
 
 export interface AttributeWithLevel extends Attribute {
@@ -40,6 +41,9 @@ export interface DashboardTask extends Task {
   isCompletedToday: boolean;
   todayLog?: TaskLog;
   todayCount: number; // used for repeatable debuffs
+  completionCount: number; // total non-voided completions (repetition momentum)
+  effectiveXp: number; // XP including repetition bonus
+  repetitionMultiplier: number;
 }
 
 export interface DashboardData {
@@ -83,6 +87,7 @@ export async function getDashboardData(user: User): Promise<DashboardData> {
     rulesVersionResult,
     restDaysThisIsoWeek,
     restDaysLast7,
+    completionCountsRaw,
   ] = await Promise.all([
     // All active attributes for this user
     db.select().from(attributes)
@@ -177,6 +182,18 @@ export async function getDashboardData(user: User): Promise<DashboardData> {
           lte(restDays.restDate, today)
         )
       ),
+
+    // Prior non-voided completion count per positive task (repetition multiplier)
+    db.select({ taskId: taskLogs.taskId, total: count() })
+      .from(taskLogs)
+      .where(
+        and(
+          eq(taskLogs.userId, user.id),
+          isNull(taskLogs.voidedAt),
+          gt(taskLogs.xpBase, 0)
+        )
+      )
+      .groupBy(taskLogs.taskId),
   ]);
 
   // ── Compute overall XP & level ───────────────────────────────────────────
@@ -202,6 +219,9 @@ export async function getDashboardData(user: User): Promise<DashboardData> {
   // ── Build task list with current-period completion status ────────────────
   const logsByTaskAndPeriod = new Map<string, TaskLog>();
   const todayDebuffCounts = new Map<string, number>();
+  const completionCountMap = new Map(
+    completionCountsRaw.map((r) => [r.taskId, Number(r.total ?? 0)])
+  );
 
   for (const log of currentPeriodLogs) {
     logsByTaskAndPeriod.set(`${log.taskId}:${log.periodKey}`, log);
@@ -222,11 +242,23 @@ export async function getDashboardData(user: User): Promise<DashboardData> {
       const targetPeriod =
         t.frequency === "weekly" ? currentWeekKey : t.frequency === "one_off" ? "once" : today;
       const periodLog = logsByTaskAndPeriod.get(`${t.id}:${targetPeriod}`);
+      const isCompleted = !t.isDebuff && Boolean(periodLog);
+      const totalCompletions = completionCountMap.get(t.id) ?? 0;
+      const priorForNext = isCompleted
+        ? Math.max(0, totalCompletions - 1)
+        : totalCompletions;
+      const { effectiveXp, multiplier } = t.isDebuff
+        ? { effectiveXp: t.xpValue, multiplier: 1 }
+        : calculateEffectiveCompletionXp(t.xpValue, priorForNext);
+
       return {
         ...t,
-        isCompletedToday: !t.isDebuff && Boolean(periodLog),
+        isCompletedToday: isCompleted,
         todayLog: periodLog,
         todayCount: todayDebuffCounts.get(t.id) ?? 0,
+        completionCount: totalCompletions,
+        effectiveXp: periodLog ? periodLog.xpAwarded : effectiveXp,
+        repetitionMultiplier: multiplier,
       };
     });
 

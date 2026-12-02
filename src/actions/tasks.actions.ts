@@ -14,6 +14,7 @@ import { tasks, attributes, specializations, userCategorizationRules } from "@/d
 import { requireUser } from "@/lib/session";
 import { CreateTaskSchema, UpsertCategorizationRuleSchema } from "@/lib/validators";
 import { normalizeText } from "@/lib/categorizer";
+import { extractDurationMinutes } from "@/lib/xp.engine";
 import { and, eq } from "drizzle-orm";
 
 type ActionResult<T = void> =
@@ -28,7 +29,17 @@ export async function createTaskAction(input: unknown): Promise<ActionResult<{ t
   if (!parsed.success) {
     return { success: false, error: parsed.error.errors[0].message };
   }
-  const { title, attributeId, specializationId, xpValue, isDebuff, frequency, learnedKeyword, wasOverridden } = parsed.data;
+  const {
+    title,
+    attributeId,
+    specializationId,
+    xpValue,
+    durationMin,
+    isDebuff,
+    frequency,
+    learnedKeyword,
+    wasOverridden,
+  } = parsed.data;
 
   // Verify attribute is owned by this user and not archived
   const [attr] = await db
@@ -63,6 +74,7 @@ export async function createTaskAction(input: unknown): Promise<ActionResult<{ t
 
   // Store xp_value as negative for debuffs
   const finalXpValue = isDebuff ? -Math.abs(xpValue) : Math.abs(xpValue);
+  const resolvedDuration = durationMin ?? extractDurationMinutes(title);
 
   const [newTask] = await db
     .insert(tasks)
@@ -72,6 +84,7 @@ export async function createTaskAction(input: unknown): Promise<ActionResult<{ t
       specializationId: specializationId ?? null,
       title,
       xpValue: finalXpValue,
+      durationMin: resolvedDuration,
       isDebuff,
       frequency,
     })

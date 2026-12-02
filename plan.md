@@ -18,7 +18,7 @@ A mobile-first RPG habit tracker that turns your real-life daily routine into XP
 |-------|--------|--------|
 | Phase 1 — Setup & Schema | ✅ **Done** | Nov 2026 |
 | Phase 2 — Core Loop + Leveling + Categorizer | ✅ **Done** | Dec 2026 |
-| Phase 3 — Deploy + PWA Install | ⏳ Pending | Jan 2027 |
+| Phase 3 — Deploy Config, PWA & Dynamic XP | 🔨 **Ready to Deploy** | Jan 2027 |
 | Phase 4 — Gamification Polish | ⏳ Pending | Feb 2027 |
 | Phase 5 — Public Launch | ⏳ Pending | Q2 2027 |
 
@@ -78,18 +78,16 @@ A mobile-first RPG habit tracker that turns your real-life daily routine into XP
 
 ---
 
-## Phase 3 — Deploy & Install
+## Phase 3 — Deploy, PWA & Dynamic XP 🔨
 
-> **Goal:** Live on Vercel. Installed as PWA on your phone.
+> **Goal:** Live on Vercel, installable as a phone PWA, backed up, with dynamic time/repetition/discipline XP scaling.
 
-- [ ] Create `/public/icons/icon-192.png` and `/public/icons/icon-512.png`
-- [ ] Connect GitHub repo to Vercel
-- [ ] Set Vercel env vars: `DATABASE_URL`, `SESSION_SECRET`, `NEXT_PUBLIC_APP_URL`
-- [ ] Configure build command: `drizzle-kit migrate && next build`  
-  ⚠️ Run migrations only on `VERCEL_ENV=production` (fix N1 from review)
-- [ ] Install PWA on Android (Chrome → Add to Home Screen)
-- [ ] Install PWA on iOS (Safari → Share → Add to Home Screen)
-- [ ] Export + backup flow (pg_dump or Neon PITR)
+- [x] Create `/public/icons/icon-192.png` and `/public/icons/icon-512.png`
+- [x] Configure production-safe Vercel build (`vercel.json` + `vercel-build`: runs `drizzle-kit migrate` only when `VERCEL_ENV=production`)
+- [x] Build `GET /api/export` (`?format=json` & `?format=csv`) + Export buttons in `/settings`
+- [x] Build dynamic XP engine (`src/lib/xp.engine.ts`): auto-selects XP from duration, gives **Discipline** +35% value, and scales XP up on repeated task completions
+- [ ] Connect GitHub repo to Vercel & set env vars (`DATABASE_URL`, `SESSION_SECRET`, `NEXT_PUBLIC_APP_URL`)
+- [ ] Install PWA on Android (Chrome → Add to Home Screen) or iOS (Safari → Share → Add to Home Screen)
 
 ---
 

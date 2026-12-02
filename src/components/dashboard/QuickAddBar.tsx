@@ -3,20 +3,24 @@
 /**
  * QUICK ADD BAR — Routine RPG
  *
- * Live 4-layer auto-categorization as the user types.
- * Supports:
- * - Pre-selecting Attribute, Specialization, and Debuff flag
- * - Overriding suggestions and editing the learned Layer 1 keyword
- * - Selecting frequency (daily, weekly, one_off) and XP value
+ * Live 4-layer auto-categorization + Dynamic Auto-XP as the user types:
+ * - Parses duration from title ("30m", "1.5hr") or lets user adjust Duration slider/chips
+ * - Longer duration increases XP; shorter duration decreases XP
+ * - Discipline tasks automatically receive +35% higher XP value
+ * - Allows manual XP override + Reset to Auto
  */
 
 import { useState, useTransition, useCallback, useRef, useMemo } from "react";
 import { toast } from "sonner";
 import { classifyTask } from "@/lib/categorizer";
+import {
+  extractDurationMinutes,
+  calculateRecommendedXp,
+} from "@/lib/xp.engine";
 import { createTaskAction } from "@/actions/tasks.actions";
 import type { AttributeWithLevel } from "@/lib/dashboard.data";
 import type { UserCategorizationRule } from "@/db/schema";
-import { Plus, X, Zap, AlertTriangle } from "lucide-react";
+import { Plus, X, Zap, AlertTriangle, Clock, Shield } from "lucide-react";
 import { clsx } from "clsx";
 import { useRouter } from "next/navigation";
 
@@ -31,11 +35,15 @@ const ATTR_ICONS: Record<string, string> = {
   creativity: "🎸", social: "🤝", career: "💼", discipline: "🛡️",
 };
 
+const DURATION_PRESETS = [10, 15, 30, 45, 60, 90];
+
 export function QuickAddBar({ attributes, categorizationRules }: QuickAddBarProps) {
   const router = useRouter();
   const [isOpen, setIsOpen] = useState(false);
   const [title, setTitle] = useState("");
-  const [xpValue, setXpValue] = useState(25);
+  const [durationMin, setDurationMin] = useState<number | null>(null);
+  const [xpValue, setXpValue] = useState(20);
+  const [isXpManual, setIsXpManual] = useState(false);
   const [frequency, setFrequency] = useState<"daily" | "weekly" | "one_off">("daily");
   const [isDebuff, setIsDebuff] = useState(false);
   const [isPending, startTransition] = useTransition();
@@ -56,6 +64,26 @@ export function QuickAddBar({ attributes, categorizationRules }: QuickAddBarProp
   );
 
   const selectedAttr = selectedAttrId ? attrById.get(selectedAttrId) ?? null : null;
+  const isDisciplineSelected = selectedAttr?.systemKey === "discipline";
+
+  const recomputeAutoXp = useCallback(
+    (
+      nextDuration: number | null,
+      nextAttrSystemKey: string | null,
+      nextDebuff: boolean,
+      forceAuto = false
+    ) => {
+      if (isXpManual && !forceAuto) return;
+      const rec = calculateRecommendedXp({
+        durationMin: nextDuration,
+        systemAttrKey: nextAttrSystemKey,
+        isDebuff: nextDebuff,
+      });
+      setXpValue(rec.xp);
+      if (forceAuto) setIsXpManual(false);
+    },
+    [isXpManual]
+  );
 
   const applySelection = useCallback(
     (
@@ -63,7 +91,8 @@ export function QuickAddBar({ attributes, categorizationRules }: QuickAddBarProp
       specKeyOrId: string | null,
       isExactRule: boolean,
       debuffFlag: boolean,
-      overridden: boolean
+      overridden: boolean,
+      nextDuration: number | null = durationMin
     ) => {
       setSelectedAttrId(attr.id);
       if (specKeyOrId) {
@@ -76,8 +105,9 @@ export function QuickAddBar({ attributes, categorizationRules }: QuickAddBarProp
       }
       setIsDebuff(debuffFlag);
       setWasOverridden(overridden);
+      recomputeAutoXp(nextDuration, attr.systemKey, debuffFlag);
     },
-    []
+    [durationMin, recomputeAutoXp]
   );
 
   const handleTitleChange = useCallback(
@@ -88,11 +118,16 @@ export function QuickAddBar({ attributes, categorizationRules }: QuickAddBarProp
       if (!value.trim()) {
         setClassification(null);
         setSelectedSpecId(null);
+        setDurationMin(null);
         setLearnedKeyword("");
+        if (!isXpManual) setXpValue(20);
         return;
       }
 
       debounceRef.current = setTimeout(() => {
+        const parsedDuration = extractDurationMinutes(value);
+        setDurationMin(parsedDuration);
+
         const result = classifyTask(value, categorizationRules);
         setClassification(result);
         setLearnedKeyword(result.suggestedKeyword);
@@ -105,13 +140,47 @@ export function QuickAddBar({ attributes, categorizationRules }: QuickAddBarProp
               : attrBySystemKey.get(result.systemAttrKey)
             : null;
           if (attr) {
-            applySelection(attr, result.systemSpecKey, isExact, result.isDebuff, false);
+            applySelection(
+              attr,
+              result.systemSpecKey,
+              isExact,
+              result.isDebuff,
+              false,
+              parsedDuration
+            );
+            return;
           }
         }
+
+        // Still update XP dynamically from duration + currently selected attr
+        recomputeAutoXp(
+          parsedDuration,
+          selectedAttr?.systemKey ?? result.systemAttrKey,
+          result.isDebuff
+        );
       }, 150);
     },
-    [categorizationRules, attrBySystemKey, attrById, applySelection]
+    [
+      categorizationRules,
+      attrBySystemKey,
+      attrById,
+      applySelection,
+      recomputeAutoXp,
+      selectedAttr,
+      isXpManual,
+    ]
   );
+
+  function handleDurationChange(nextDuration: number | null) {
+    setDurationMin(nextDuration);
+    recomputeAutoXp(nextDuration, selectedAttr?.systemKey ?? null, isDebuff);
+  }
+
+  function handleToggleDebuff() {
+    const next = !isDebuff;
+    setIsDebuff(next);
+    recomputeAutoXp(durationMin, selectedAttr?.systemKey ?? null, next);
+  }
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -126,6 +195,7 @@ export function QuickAddBar({ attributes, categorizationRules }: QuickAddBarProp
         attributeId: selectedAttrId,
         specializationId: selectedSpecId,
         xpValue,
+        durationMin,
         isDebuff,
         frequency,
         wasOverridden,
@@ -138,6 +208,9 @@ export function QuickAddBar({ attributes, categorizationRules }: QuickAddBarProp
         setClassification(null);
         setSelectedAttrId(null);
         setSelectedSpecId(null);
+        setDurationMin(null);
+        setXpValue(20);
+        setIsXpManual(false);
         setIsDebuff(false);
         setFrequency("daily");
         setWasOverridden(false);
@@ -180,7 +253,7 @@ export function QuickAddBar({ attributes, categorizationRules }: QuickAddBarProp
             autoFocus
             value={title}
             onChange={(e) => handleTitleChange(e.target.value)}
-            placeholder='e.g. "30m guitar scales", "Push day", "DSA revision"'
+            placeholder='e.g. "45m guitar scales", "15m cold shower", "60m DSA"'
             className="w-full bg-rpg-surface border border-rpg-border rounded-xl px-4 py-3
                        text-rpg-text placeholder:text-rpg-muted text-sm focus:outline-none
                        focus:border-rpg-accent transition-colors"
@@ -271,7 +344,7 @@ export function QuickAddBar({ attributes, categorizationRules }: QuickAddBarProp
             </div>
           )}
 
-          {/* Optional Specialization chips when selected attribute has specs */}
+          {/* Optional Specialization chips */}
           {selectedAttr && selectedAttr.specializations.length > 0 && (
             <div className="space-y-1">
               <p className="text-xs text-rpg-muted">Specialization (optional)</p>
@@ -323,6 +396,57 @@ export function QuickAddBar({ attributes, categorizationRules }: QuickAddBarProp
             </div>
           )}
 
+          {/* Time Spent (drives Auto-XP up or down) */}
+          <div className="space-y-2">
+            <div className="flex items-center justify-between text-xs text-rpg-muted">
+              <span className="flex items-center gap-1.5">
+                <Clock className="w-3.5 h-3.5 text-rpg-sky" />
+                Time spent (scales XP)
+              </span>
+              {durationMin !== null && (
+                <button
+                  type="button"
+                  onClick={() => handleDurationChange(null)}
+                  className="text-[11px] text-rpg-muted hover:text-rpg-text underline"
+                >
+                  Clear ({durationMin}m)
+                </button>
+              )}
+            </div>
+            <div className="flex items-center gap-1.5 flex-wrap">
+              {DURATION_PRESETS.map((mins) => (
+                <button
+                  key={mins}
+                  type="button"
+                  onClick={() => handleDurationChange(mins)}
+                  className={clsx(
+                    "px-2.5 py-1 rounded-lg text-xs border transition-all",
+                    durationMin === mins
+                      ? "border-rpg-sky text-rpg-sky bg-rpg-sky/10 font-medium"
+                      : "border-rpg-border text-rpg-muted"
+                  )}
+                >
+                  {mins}m
+                </button>
+              ))}
+              <input
+                type="number"
+                min={1}
+                max={480}
+                value={durationMin ?? ""}
+                onChange={(e) => {
+                  const val = e.target.value ? Number(e.target.value) : null;
+                  handleDurationChange(
+                    val && !Number.isNaN(val) ? Math.min(480, Math.max(1, val)) : null
+                  );
+                }}
+                placeholder="min"
+                className="w-16 bg-rpg-surface border border-rpg-border rounded-lg px-2 py-1
+                           text-xs text-rpg-text placeholder:text-rpg-muted focus:outline-none focus:border-rpg-sky"
+              />
+            </div>
+          </div>
+
           {/* Frequency + Debuff toggle */}
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex gap-1.5">
@@ -351,7 +475,7 @@ export function QuickAddBar({ attributes, categorizationRules }: QuickAddBarProp
 
             <button
               type="button"
-              onClick={() => setIsDebuff((v) => !v)}
+              onClick={handleToggleDebuff}
               className={clsx(
                 "flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs border transition-all",
                 isDebuff
@@ -364,27 +488,66 @@ export function QuickAddBar({ attributes, categorizationRules }: QuickAddBarProp
             </button>
           </div>
 
-          {/* XP selector */}
-          <div className="flex items-center gap-3">
-            <Zap className={clsx("w-4 h-4 flex-shrink-0", isDebuff ? "text-rpg-rose" : "text-rpg-accent")} />
-            <div className="flex gap-2 flex-wrap">
-              {[10, 25, 50, 75, 100].map((v) => (
-                <button
-                  key={v}
-                  type="button"
-                  onClick={() => setXpValue(v)}
+          {/* Dynamic Auto-XP Readout + Manual Override */}
+          <div className="bg-rpg-surface border border-rpg-border rounded-xl p-3 space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Zap
                   className={clsx(
-                    "px-3 py-1 rounded-lg text-xs font-medium border transition-all",
-                    xpValue === v
-                      ? isDebuff
-                        ? "border-rpg-rose text-rpg-rose bg-rpg-rose/10"
-                        : "border-rpg-accent text-rpg-accent bg-rpg-accent/10"
-                      : "border-rpg-border text-rpg-muted"
+                    "w-4 h-4 flex-shrink-0",
+                    isDebuff ? "text-rpg-rose" : "text-rpg-gold"
                   )}
-                >
-                  {isDebuff ? `-${v}` : `+${v}`} XP
-                </button>
-              ))}
+                />
+                <span className="text-xs font-semibold">
+                  {isXpManual ? "Custom XP:" : "Auto-XP:"}{" "}
+                  <span className={isDebuff ? "text-rpg-rose" : "text-rpg-gold"}>
+                    {isDebuff ? `-${xpValue}` : `+${xpValue}`} XP
+                  </span>
+                </span>
+              </div>
+
+              <div className="flex items-center gap-2">
+                {isDisciplineSelected && (
+                  <span className="flex items-center gap-1 text-[11px] px-2 py-0.5 rounded-full bg-orange-500/15 text-orange-300 border border-orange-500/30">
+                    <Shield className="w-3 h-3" />
+                    Discipline {isDebuff ? "+25%" : "+35%"}
+                  </span>
+                )}
+                {isXpManual && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      recomputeAutoXp(
+                        durationMin,
+                        selectedAttr?.systemKey ?? null,
+                        isDebuff,
+                        true
+                      )
+                    }
+                    className="text-[11px] text-rpg-accent hover:underline"
+                  >
+                    Reset Auto
+                  </button>
+                )}
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2">
+              <input
+                type="range"
+                min={5}
+                max={100}
+                step={1}
+                value={xpValue}
+                onChange={(e) => {
+                  setXpValue(Number(e.target.value));
+                  setIsXpManual(true);
+                }}
+                className="flex-1 accent-violet-500"
+              />
+              <span className="text-xs font-mono w-12 text-right text-rpg-muted">
+                {isDebuff ? `-${xpValue}` : `+${xpValue}`}
+              </span>
             </div>
           </div>
 

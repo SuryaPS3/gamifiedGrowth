@@ -91,12 +91,16 @@ export function DailyChecklist({ tasks, attributes }: DailyChecklistProps) {
 
       if (willComplete) {
         const xp = result.xpAwarded ?? 0;
+        const multText =
+          result.repetitionMultiplier && result.repetitionMultiplier > 1
+            ? ` · ${result.repetitionMultiplier}× repeat bonus!`
+            : "";
         if (result.wasClamped) {
-          toast(`+${xp} XP (daily cap reached for this attribute)`, {
+          toast(`+${xp} XP (daily cap reached${multText})`, {
             icon: "⚠️",
           });
         } else {
-          toast.success(`+${xp} XP`);
+          toast.success(`+${xp} XP${multText}`);
         }
 
         result.levelUps?.forEach((lu) => {
@@ -229,18 +233,25 @@ export function DailyChecklist({ tasks, attributes }: DailyChecklistProps) {
                   <p className="text-xs text-rpg-muted mt-0.5 truncate">
                     {ATTR_ICONS[attr?.systemKey ?? ""] ?? "⚡"} {attr?.name ?? "?"}
                     {spec ? ` · ${spec.name}` : ""}
+                    {task.durationMin ? ` · ${task.durationMin}m` : ""}
+                    {task.completionCount > 0 ? ` · 🔥×${task.completionCount}` : ""}
                   </p>
                 </div>
 
                 <div
                   className={clsx(
-                    "text-xs font-bold px-2 py-1 rounded-lg flex-shrink-0",
+                    "text-xs font-bold px-2 py-1 rounded-lg flex-shrink-0 text-right",
                     isCompleted
                       ? "bg-rpg-emerald/10 text-rpg-emerald"
                       : "bg-rpg-accent/10 text-rpg-accent"
                   )}
                 >
-                  +{task.xpValue} XP
+                  <span>+{task.effectiveXp} XP</span>
+                  {task.repetitionMultiplier > 1 && (
+                    <span className="block text-[10px] font-medium opacity-80">
+                      {task.repetitionMultiplier}× repeat
+                    </span>
+                  )}
                 </div>
               </button>
             );
