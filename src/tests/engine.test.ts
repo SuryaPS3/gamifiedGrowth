@@ -15,6 +15,12 @@ import {
   getPeriodKey,
   isValidBackfillDate,
 } from "@/lib/dates";
+import {
+  extractDurationMinutes,
+  calculateRecommendedXp,
+  getRepetitionMultiplier,
+  calculateEffectiveCompletionXp,
+} from "@/lib/xp.engine";
 
 // ─── LEVELING ENGINE TESTS ────────────────────────────────────────────────────
 
@@ -242,5 +248,71 @@ describe("dates — timezone & ISO week period keys", () => {
     expect(isValidBackfillDate("2026-12-01", "Asia/Kolkata", 2, now)).toBe(true);
     expect(isValidBackfillDate("2026-11-30", "Asia/Kolkata", 2, now)).toBe(false);
     expect(isValidBackfillDate("2026-12-04", "Asia/Kolkata", 2, now)).toBe(false);
+  });
+});
+
+// ─── PHASE 3: DYNAMIC XP ENGINE TESTS ─────────────────────────────────────────
+
+describe("xp.engine — duration scaling, discipline boost & repetition bonus", () => {
+  it("extractDurationMinutes parses minutes, hours, and compound formats", () => {
+    expect(extractDurationMinutes("30m guitar scales")).toBe(30);
+    expect(extractDurationMinutes("45 min DSA revision")).toBe(45);
+    expect(extractDurationMinutes("1.5hr running")).toBe(90);
+    expect(extractDurationMinutes("1h 30m deep work")).toBe(90);
+    expect(extractDurationMinutes("Push day")).toBeNull();
+  });
+
+  it("More time spent increases recommended XP; less time decreases XP", () => {
+    const shortTask = calculateRecommendedXp({
+      durationMin: 10,
+      systemAttrKey: "creativity",
+      isDebuff: false,
+    });
+    const mediumTask = calculateRecommendedXp({
+      durationMin: 30,
+      systemAttrKey: "creativity",
+      isDebuff: false,
+    });
+    const longTask = calculateRecommendedXp({
+      durationMin: 90,
+      systemAttrKey: "creativity",
+      isDebuff: false,
+    });
+
+    expect(shortTask.xp).toBeLessThan(mediumTask.xp);
+    expect(mediumTask.xp).toBeLessThan(longTask.xp);
+    expect(longTask.xp).toBeLessThanOrEqual(100);
+  });
+
+  it("Discipline attribute receives higher XP value (+35%) than other attributes", () => {
+    const normal = calculateRecommendedXp({
+      durationMin: 30,
+      systemAttrKey: "strength",
+      isDebuff: false,
+    });
+    const discipline = calculateRecommendedXp({
+      durationMin: 30,
+      systemAttrKey: "discipline",
+      isDebuff: false,
+    });
+
+    expect(discipline.hasDisciplineBonus).toBe(true);
+    expect(discipline.xp).toBeGreaterThan(normal.xp);
+    expect(discipline.xp).toBe(Math.round(normal.xp * 1.35));
+  });
+
+  it("Repeated tasks earn increasing XP up to 1.5x cap", () => {
+    expect(getRepetitionMultiplier(0)).toBe(1.0);
+    expect(getRepetitionMultiplier(1)).toBe(1.05);
+    expect(getRepetitionMultiplier(3)).toBe(1.15);
+    expect(getRepetitionMultiplier(7)).toBe(1.25);
+    expect(getRepetitionMultiplier(14)).toBe(1.35);
+    expect(getRepetitionMultiplier(30)).toBe(1.5);
+
+    const first = calculateEffectiveCompletionXp(20, 0);
+    const fifth = calculateEffectiveCompletionXp(20, 4);
+    const thirtieth = calculateEffectiveCompletionXp(20, 30);
+    expect(fifth.effectiveXp).toBeGreaterThan(first.effectiveXp);
+    expect(thirtieth.effectiveXp).toBe(30);
   });
 });

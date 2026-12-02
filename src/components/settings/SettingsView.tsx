@@ -24,6 +24,7 @@ import {
   Plus,
   Globe,
   Shield,
+  Download,
 } from "lucide-react";
 import { clsx } from "clsx";
 
@@ -183,6 +184,26 @@ export function SettingsView({
         <div className="flex items-center gap-2 text-xs text-rpg-muted pt-1">
           <Shield className="w-3.5 h-3.5 text-rpg-sky" />
           <span>Weekly Rest Shields allowance: {restShieldsPerWeek} / week</span>
+        </div>
+
+        <div className="pt-2 border-t border-rpg-border flex flex-wrap items-center justify-between gap-2">
+          <span className="text-xs text-rpg-muted">Backup your RPG data:</span>
+          <div className="flex gap-2">
+            <a
+              href="/api/export?format=json"
+              className="rpg-btn-ghost flex items-center gap-1.5 px-3 py-1.5 text-xs"
+            >
+              <Download className="w-3.5 h-3.5" />
+              <span>Export JSON</span>
+            </a>
+            <a
+              href="/api/export?format=csv"
+              className="rpg-btn-ghost flex items-center gap-1.5 px-3 py-1.5 text-xs"
+            >
+              <Download className="w-3.5 h-3.5" />
+              <span>Export CSV</span>
+            </a>
+          </div>
         </div>
       </div>
 

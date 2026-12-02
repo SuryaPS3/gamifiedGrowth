@@ -126,6 +126,7 @@ export const tasks = pgTable(
     title: varchar("title", { length: 120 }).notNull(),
     // xp_value: positive for habits (1–100), negative for debuffs (-100 to -1)
     xpValue: integer("xp_value").notNull(),
+    durationMin: integer("duration_min"), // optional time target in minutes
     isDebuff: boolean("is_debuff").notNull().default(false),
     // frequency: daily | weekly | one_off
     frequency: varchar("frequency", { length: 20 }).notNull().default("daily"),

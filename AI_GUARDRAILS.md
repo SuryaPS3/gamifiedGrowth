@@ -247,6 +247,7 @@ Server-side validation only. Never trust client-supplied `logDate` without this 
 │   ├── lib/
 │   │   ├── leveling.config.ts        # ⭐ XP curve numbers — ONLY place to tune math
 │   │   ├── leveling.engine.ts        # ⭐ calculateLevel(), badge triggers — pure functions
+│   │   ├── xp.engine.ts              # ⭐ Dynamic XP: duration scaling, Discipline +35%, repeat bonus
 │   │   ├── categorizer.lexicon.ts    # ⭐ Keyword → system_key mappings + debuff triggers
 │   │   ├── categorizer.ts            # ⭐ 4-layer classifyTask() — deterministic, testable
 │   │   ├── session.ts                # DB session create/verify/destroy
@@ -273,7 +274,8 @@ Server-side validation only. Never trust client-supplied `logDate` without this 
 │   │   ├── settings/page.tsx         # Smart Keywords manager, quest archive, timezone, logout
 │   │   └── api/
 │   │       ├── health/route.ts       # GET /api/health (public)
-│   │       └── badges/route.ts       # GET /api/badges (authenticated)
+│   │       ├── badges/route.ts       # GET /api/badges (authenticated)
+│   │       └── export/route.ts       # GET /api/export?format=json|csv (authenticated backup)
 │   │
 │   ├── components/
 │   │   ├── dashboard/

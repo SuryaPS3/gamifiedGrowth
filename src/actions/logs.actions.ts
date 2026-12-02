@@ -20,15 +20,20 @@ import { dbWs, db } from "@/db/client";
 import { taskLogs, tasks, attributes, badges, userBadges } from "@/db/schema";
 import { requireUser } from "@/lib/session";
 import { calculateLevel, getNewlyUnlockedMilestoneLevels } from "@/lib/leveling.engine";
+import {
+  calculateEffectiveCompletionXp,
+  extractDurationMinutes,
+} from "@/lib/xp.engine";
 import { getPeriodKey, getTodayInTimezone, isValidBackfillDate } from "@/lib/dates";
 import { CompleteTaskSchema, LogDebuffSchema } from "@/lib/validators";
-import { eq, and, sum, isNull, gt, lte } from "drizzle-orm";
+import { eq, and, sum, count, isNull, gt, lte } from "drizzle-orm";
 
 export interface CompleteTaskResult {
   success: boolean;
   error?: string;
   alreadyCompleted?: boolean;
   xpAwarded?: number;
+  repetitionMultiplier?: number;
   wasClamped?: boolean;
   levels?: {
     overall: { before: number; after: number };
@@ -141,26 +146,47 @@ export async function completeTaskAction(
       if (!attr) throw new Error("ATTR_NOT_FOUND");
 
       // Compute today's positive XP earned for this attribute (fix M4: debuffs excluded)
-      const earnedTodayResult = await tx
-        .select({ total: sum(taskLogs.xpAwarded) })
-        .from(taskLogs)
-        .where(
-          and(
-            eq(taskLogs.userId, user.id),
-            eq(taskLogs.attributeId, task.attributeId),
-            eq(taskLogs.logDate, logDate),
-            isNull(taskLogs.voidedAt),
-            gt(taskLogs.xpBase, 0) // positive XP only
-          )
-        );
+      const [earnedTodayResult, priorCountResult] = await Promise.all([
+        tx
+          .select({ total: sum(taskLogs.xpAwarded) })
+          .from(taskLogs)
+          .where(
+            and(
+              eq(taskLogs.userId, user.id),
+              eq(taskLogs.attributeId, task.attributeId),
+              eq(taskLogs.logDate, logDate),
+              isNull(taskLogs.voidedAt),
+              gt(taskLogs.xpBase, 0) // positive XP only
+            )
+          ),
+        tx
+          .select({ total: count() })
+          .from(taskLogs)
+          .where(
+            and(
+              eq(taskLogs.userId, user.id),
+              eq(taskLogs.taskId, taskId),
+              isNull(taskLogs.voidedAt),
+              gt(taskLogs.xpBase, 0)
+            )
+          ),
+      ]);
+
+      const priorCompletions = Number(priorCountResult[0]?.total ?? 0);
+      const { effectiveXp, multiplier } = calculateEffectiveCompletionXp(
+        task.xpValue,
+        priorCompletions
+      );
 
       const earnedToday = Number(earnedTodayResult[0]?.total ?? 0);
       const remaining = Math.max(0, attr.dailyXpCap - earnedToday);
-      const xpAwarded = Math.min(task.xpValue, remaining);
-      const wasClamped = xpAwarded < task.xpValue;
+      const xpAwarded = Math.min(effectiveXp, remaining);
+      const wasClamped = xpAwarded < effectiveXp;
 
       // Get overall XP BEFORE insert (for level-up diff)
       const beforeTotals = await getXpTotalsInTx(tx, user.id, task.attributeId, task.specializationId);
+
+      const resolvedDuration = task.durationMin ?? extractDurationMinutes(task.title);
 
       // Insert log — ON CONFLICT DO NOTHING (idempotent via period_key + clientOpId)
       const inserted = await tx
@@ -175,6 +201,7 @@ export async function completeTaskAction(
           logDate,
           periodKey,
           clientOpId,
+          durationMin: resolvedDuration,
         })
         .onConflictDoNothing()
         .returning({ id: taskLogs.id });
@@ -247,6 +274,7 @@ export async function completeTaskAction(
       return {
         alreadyCompleted: false,
         xpAwarded,
+        repetitionMultiplier: multiplier,
         wasClamped,
         levels: {
           overall: { before: levelsBefore.overall, after: levelsAfter.overall },
@@ -320,6 +348,7 @@ export async function logDebuffAction(input: unknown): Promise<CompleteTaskResul
       logDate,
       periodKey: logDate, // debuffs use date as period but no uniqueness constraint
       clientOpId,
+      durationMin: task.durationMin ?? extractDurationMinutes(task.title),
     }).onConflictDoNothing(); // idempotency on client_op_id
 
     const afterTotals = await getXpTotals(user.id, task.attributeId, task.specializationId);

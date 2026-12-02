@@ -64,6 +64,7 @@ export const CreateTaskSchema = z
     attributeId: z.string().uuid("Invalid attribute"),
     specializationId: z.string().uuid().nullable().optional(),
     xpValue: z.number().int().min(1).max(100),
+    durationMin: z.number().int().min(1).max(480).nullable().optional(),
     isDebuff: z.boolean().default(false),
     frequency: TaskFrequency.default("daily"),
     // Keyword to save as a personal rule (may differ from title)
