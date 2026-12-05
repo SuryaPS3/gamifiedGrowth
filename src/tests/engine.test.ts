@@ -10,6 +10,7 @@ import { calculateLevel, getNewlyUnlockedMilestoneLevels, simulateDays, threshol
 import { classifyTask, normalizeText, extractKeyword } from "@/lib/categorizer";
 import {
   getTodayInTimezone,
+  getHourInTimezone,
   getISOWeekKey,
   getISOWeekBounds,
   getPeriodKey,
@@ -21,6 +22,7 @@ import {
   getRepetitionMultiplier,
   calculateEffectiveCompletionXp,
 } from "@/lib/xp.engine";
+import { buildReminderCopy } from "@/lib/notification-copy";
 
 // ─── LEVELING ENGINE TESTS ────────────────────────────────────────────────────
 
@@ -314,5 +316,27 @@ describe("xp.engine — duration scaling, discipline boost & repetition bonus", 
     const thirtieth = calculateEffectiveCompletionXp(20, 30);
     expect(fifth.effectiveXp).toBeGreaterThan(first.effectiveXp);
     expect(thirtieth.effectiveXp).toBe(30);
+  });
+});
+
+// ─── NOTIFICATIONS & REMINDER TESTS ───────────────────────────────────────────
+
+describe("notifications — reminder copy & timezone hour", () => {
+  it("getHourInTimezone returns 0..23 in user timezone", () => {
+    // 14:30 UTC is 20:00 (8 PM) in Asia/Kolkata (+05:30)
+    const instant = new Date("2026-12-05T14:30:00Z");
+    expect(getHourInTimezone("UTC", instant)).toBe(14);
+    expect(getHourInTimezone("Asia/Kolkata", instant)).toBe(20);
+  });
+
+  it("buildReminderCopy summarizes remaining quests and escapes HTML", () => {
+    const copy = buildReminderCopy([
+      { title: "30m Guitar <scales>", xpValue: 26 },
+      { title: "Cold shower", xpValue: 35 },
+    ]);
+    expect(copy.title).toContain("2 quests left today (+61 XP)");
+    expect(copy.body).toContain("30m Guitar <scales>, Cold shower");
+    expect(copy.html).toContain("&lt;scales&gt;");
+    expect(copy.html).not.toContain("<scales>");
   });
 });

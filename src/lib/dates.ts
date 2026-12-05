@@ -20,6 +20,11 @@ export function getTodayInTimezone(timezone: string, now: Date = new Date()): st
   return formatInTimeZone(now, timezone, "yyyy-MM-dd");
 }
 
+/** Get the current hour (0..23) in the user's timezone */
+export function getHourInTimezone(timezone: string, now: Date = new Date()): number {
+  return Number(formatInTimeZone(now, timezone, "H"));
+}
+
 /**
  * Get current ISO week key in the user's timezone: '2026-W49'
  * Uses ISO week-numbering year (RRRR) + ISO week (II) directly in the target TZ.

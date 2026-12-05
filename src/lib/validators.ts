@@ -121,6 +121,23 @@ export const UpdateProfileSchema = z.object({
   }, "Invalid IANA timezone"),
 });
 
+// ─── NOTIFICATIONS ────────────────────────────────────────────────────────────
+
+export const NotificationPreferencesSchema = z.object({
+  pushEnabled: z.boolean(),
+  emailEnabled: z.boolean(),
+  reminderHour: z.number().int().min(0).max(23),
+});
+
+export const PushSubscriptionSchema = z.object({
+  endpoint: z.string().url("Invalid push endpoint"),
+  keys: z.object({
+    p256dh: z.string().min(1),
+    auth: z.string().min(1),
+  }),
+  userAgent: z.string().max(300).optional(),
+});
+
 // Type exports
 export type RegisterInput = z.infer<typeof RegisterSchema>;
 export type LoginInput = z.infer<typeof LoginSchema>;

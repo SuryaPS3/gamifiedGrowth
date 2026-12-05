@@ -10,6 +10,7 @@ import {
 } from "@/actions/tasks.actions";
 import { updateTimezoneAction } from "@/actions/rest.actions";
 import { logoutAction } from "@/actions/auth.actions";
+import { NotificationsCard } from "@/components/settings/NotificationsCard";
 import type {
   Attribute,
   Specialization,
@@ -36,6 +37,14 @@ interface SettingsViewProps {
   specializations: Specialization[];
   tasks: Task[];
   rules: UserCategorizationRule[];
+  notificationPref: {
+    pushEnabled: boolean;
+    emailEnabled: boolean;
+    reminderHour: number;
+    deviceCount: number;
+  };
+  vapidPublicKey: string;
+  emailConfigured: boolean;
 }
 
 const COMMON_TIMEZONES = [
@@ -55,6 +64,9 @@ export function SettingsView({
   specializations,
   tasks,
   rules,
+  notificationPref,
+  vapidPublicKey,
+  emailConfigured,
 }: SettingsViewProps) {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
@@ -206,6 +218,18 @@ export function SettingsView({
           </div>
         </div>
       </div>
+
+      {/* Notifications (Phone Push + Email) */}
+      <NotificationsCard
+        email={email}
+        timezone={timezone}
+        initialPushEnabled={notificationPref.pushEnabled}
+        initialEmailEnabled={notificationPref.emailEnabled}
+        initialReminderHour={notificationPref.reminderHour}
+        deviceCount={notificationPref.deviceCount}
+        vapidPublicKey={vapidPublicKey}
+        emailConfigured={emailConfigured}
+      />
 
       {/* My Smart Keywords (Layer 1 Rules) */}
       <div className="rpg-card p-5 space-y-4">

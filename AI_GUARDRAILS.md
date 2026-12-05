@@ -254,13 +254,16 @@ Server-side validation only. Never trust client-supplied `logDate` without this 
 │   │   ├── rate-limit.ts             # Postgres-backed sliding/fixed window auth rate limiter
 │   │   ├── dates.ts                  # Timezone-aware date & ISO week helpers (always use these)
 │   │   ├── validators.ts             # Zod schemas shared by server + client
+│   │   ├── notifications.ts          # Server Web Push (VAPID) + Resend Email delivery
+│   │   ├── push-client.ts            # Browser Service Worker & PushManager subscription helpers
 │   │   └── dashboard.data.ts         # Server-side parallel DB fetcher for dashboard RSC
 │   │
 │   ├── actions/
 │   │   ├── auth.actions.ts           # register, login (rate-limited), logout
 │   │   ├── logs.actions.ts           # completeTask (XP cap + badge), logDebuff
 │   │   ├── tasks.actions.ts          # createTask, archiveTask, categorization rules CRUD
-│   │   └── rest.actions.ts           # activateRestShieldAction, updateTimezoneAction
+│   │   ├── rest.actions.ts           # activateRestShieldAction, updateTimezoneAction
+│   │   └── notifications.actions.ts  # Push subscription, reminder prefs, test Push/Email
 │   │
 │   ├── app/
 │   │   ├── layout.tsx                # Root layout (Toaster, PWA meta)
@@ -271,11 +274,12 @@ Server-side validation only. Never trust client-supplied `logDate` without this 
 │   │   ├── register/page.tsx         # Register form (client component)
 │   │   ├── dashboard/page.tsx        # ⭐ Main app page (Server Component + parallel fetches)
 │   │   ├── badges/page.tsx           # Badge Trophy Case page (earned + locked milestones)
-│   │   ├── settings/page.tsx         # Smart Keywords manager, quest archive, timezone, logout
+│   │   ├── settings/page.tsx         # Smart Keywords, notifications, archive, timezone, logout
 │   │   └── api/
 │   │       ├── health/route.ts       # GET /api/health (public)
 │   │       ├── badges/route.ts       # GET /api/badges (authenticated)
-│   │       └── export/route.ts       # GET /api/export?format=json|csv (authenticated backup)
+│   │       ├── export/route.ts       # GET /api/export?format=json|csv (authenticated backup)
+│   │       └── cron/reminders/route.ts # GET/POST daily reminders (CRON_SECRET bearer auth)
 │   │
 │   ├── components/
 │   │   ├── dashboard/
@@ -285,15 +289,21 @@ Server-side validation only. Never trust client-supplied `logDate` without this 
 │   │   ├── badges/
 │   │   │   └── BadgeTrophyCase.tsx   # Milestone badge showcase & next-milestone progress
 │   │   ├── settings/
-│   │   │   └── SettingsView.tsx      # Smart Keywords CRUD, archive quests, timezone, logout
+│   │   │   ├── SettingsView.tsx      # Smart Keywords CRUD, archive quests, timezone, logout
+│   │   │   └── NotificationsCard.tsx # Phone Web Push & Email reminder controls + test sends
 │   │   └── ui/
 │   │       └── BottomNav.tsx         # Fixed bottom tab bar (Home / Badges / Settings)
 │   │
 │   └── tests/
-│       └── engine.test.ts            # Unit tests: leveling, categorizer, dates/period keys
+│       └── engine.test.ts            # Unit tests: leveling, categorizer, dates, XP, reminders
+│
+├── public/
+│   ├── sw.js                         # Service Worker for phone/desktop Web Push notifications
+│   └── icons/                        # PWA 192x192 & 512x512 icons
 │
 ├── scripts/
-│   └── simulate-xp.ts                # XP curve simulation (1.035 vs 1.02) — npm run simulate:xp
+│   ├── simulate-xp.ts                # XP curve simulation (1.035 vs 1.02) — npm run simulate:xp
+│   └── generate-vapid.ts             # Generates VAPID keys — npm run generate:vapid
 ```
 
 ---

@@ -12,7 +12,7 @@
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 
-const PUBLIC_PATHS = ["/login", "/register", "/api/health"];
+const PUBLIC_PATHS = ["/login", "/register", "/api/health", "/api/cron/"];
 const SESSION_COOKIE = "rpg_session";
 
 export function middleware(request: NextRequest) {
@@ -23,6 +23,7 @@ export function middleware(request: NextRequest) {
     PUBLIC_PATHS.some((p) => pathname.startsWith(p)) ||
     pathname.startsWith("/_next") ||
     pathname.startsWith("/icons") ||
+    pathname === "/sw.js" ||
     pathname === "/manifest.webmanifest" ||
     pathname === "/favicon.ico"
   ) {

@@ -300,6 +300,49 @@ export const rateLimits = pgTable("rate_limits", {
   resetAt: timestamp("reset_at", { withTimezone: true }).notNull(),
 });
 
+// ─── NOTIFICATION PREFERENCES (Push + Email reminders per user) ──────────────
+export const notificationPreferences = pgTable(
+  "notification_preferences",
+  {
+    userId: uuid("user_id")
+      .primaryKey()
+      .references(() => users.id, { onDelete: "cascade" }),
+    pushEnabled: boolean("push_enabled").notNull().default(false),
+    emailEnabled: boolean("email_enabled").notNull().default(false),
+    // Local hour (0..23) in user's timezone to send daily reminder
+    reminderHour: integer("reminder_hour").notNull().default(20),
+    // User's local 'YYYY-MM-DD' date when last reminder was sent (prevents duplicates)
+    lastRemindedDate: date("last_reminded_date"),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    check(
+      "chk_reminder_hour",
+      sql`${table.reminderHour} BETWEEN 0 AND 23`
+    ),
+  ]
+);
+
+// ─── PUSH SUBSCRIPTIONS (Multiple devices per user: phone + desktop) ──────────
+export const pushSubscriptions = pgTable(
+  "push_subscriptions",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    endpoint: text("endpoint").notNull(),
+    p256dh: text("p256dh").notNull(),
+    auth: text("auth").notNull(),
+    userAgent: text("user_agent"),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    uniqueIndex("uq_push_sub_user_endpoint").on(table.userId, table.endpoint),
+    index("idx_push_sub_user").on(table.userId),
+  ]
+);
+
 // ─── TYPE EXPORTS (inferred from schema) ─────────────────────────────────────
 export type User = typeof users.$inferSelect;
 export type NewUser = typeof users.$inferInsert;
@@ -316,3 +359,5 @@ export type Badge = typeof badges.$inferSelect;
 export type UserBadge = typeof userBadges.$inferSelect;
 export type UserCategorizationRule = typeof userCategorizationRules.$inferSelect;
 export type NewUserCategorizationRule = typeof userCategorizationRules.$inferInsert;
+export type NotificationPreference = typeof notificationPreferences.$inferSelect;
+export type PushSubscriptionRow = typeof pushSubscriptions.$inferSelect;

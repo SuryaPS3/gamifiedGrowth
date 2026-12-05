@@ -93,14 +93,14 @@ A mobile-first RPG habit tracker that turns your real-life daily routine into XP
 
 ## Phase 4 — Gamification Polish
 
-- [ ] RPG Radar Chart on Player Card (Recharts — already imported)
-- [ ] Badge Trophy Case page (`/badges`)
+- [x] RPG Radar Chart on Player Card (Recharts — already imported)
+- [x] Badge Trophy Case page (`/badges`)
 - [ ] 7-day consistency XP bar chart
 - [ ] Specialization skill drawer
 - [ ] Debuff streak display ("3-day no doomscroll streak!")
-- [ ] XP debt UI ("−200 XP in debt" indicator — fix M5)
+- [x] XP debt UI ("−200 XP in debt" indicator — fix M5)
 - [ ] History / calendar view (backfill window up to 2 days)
-- [ ] Web Push reminders (Phase 4 priority per v0.7 review F1)
+- [x] Web Push & Email reminders (`public/sw.js`, VAPID Web Push, Resend email, `/api/cron/reminders`, Settings UI)
 
 ---
 

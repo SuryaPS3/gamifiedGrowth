@@ -3,8 +3,8 @@ const nextConfig = {
   experimental: {
     // Server Actions are stable in Next.js 15
   },
-  // Ensure Node.js runtime for bcrypt (not Edge)
-  serverExternalPackages: ["bcryptjs"],
+  // Ensure Node.js runtime for bcryptjs and web-push (not Edge)
+  serverExternalPackages: ["bcryptjs", "web-push"],
 };
 
 module.exports = nextConfig;
