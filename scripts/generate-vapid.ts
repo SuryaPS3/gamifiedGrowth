@@ -6,9 +6,9 @@
  * Then copy the output into .env.local and Vercel Environment Variables.
  */
 
-import webpush from "web-push";
+import { generateVAPIDKeys } from "web-push";
 
-const keys = webpush.generateVAPIDKeys();
+const keys = generateVAPIDKeys();
 
 console.log("\n=== Routine RPG Web Push VAPID Keys ===");
 console.log("Add these to .env.local and Vercel Environment Variables:\n");

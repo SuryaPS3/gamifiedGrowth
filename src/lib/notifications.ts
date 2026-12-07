@@ -6,7 +6,7 @@
  * 2. Email reminders via Resend REST API (zero extra package)
  */
 
-import webpush from "web-push";
+import { setVapidDetails, sendNotification } from "web-push";
 import { db } from "@/db/client";
 import { pushSubscriptions } from "@/db/schema";
 import { and, eq } from "drizzle-orm";
@@ -34,7 +34,7 @@ function configureVapid() {
       "VAPID keys are not configured. Run `npm run generate:vapid` and set NEXT_PUBLIC_VAPID_PUBLIC_KEY and VAPID_PRIVATE_KEY."
     );
   }
-  webpush.setVapidDetails(subject, publicKey, privateKey);
+  setVapidDetails(subject, publicKey, privateKey);
 }
 
 /**
@@ -58,7 +58,7 @@ export async function sendPushToUser(
 
   for (const sub of subs) {
     try {
-      await webpush.sendNotification(
+      await sendNotification(
         {
           endpoint: sub.endpoint,
           keys: { p256dh: sub.p256dh, auth: sub.auth },
