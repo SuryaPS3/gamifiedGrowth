@@ -30,6 +30,12 @@ import {
   RegisterSchema,
   LoginSchema,
 } from "@/lib/validators";
+import {
+  buildLeaderboardEntry,
+  computeUserStreaks,
+  normalizeLeaderboardPagination,
+  resolveLeaderboardDisplayName,
+} from "@/lib/leaderboard.engine";
 
 // ─── LEVELING ENGINE TESTS ────────────────────────────────────────────────────
 
@@ -434,6 +440,84 @@ describe("dates — history range presets & custom from/to filter", () => {
       toDate: "2026-12-09",
       daysBack: 180,
       isCustomRange: true,
+    });
+  });
+});
+
+describe("leaderboard.engine — streaks, pagination, and entries", () => {
+  it("computes current and longest streaks with rest day bridging and yesterday grace", () => {
+    expect(computeUserStreaks([], ["2026-12-09"], "2026-12-09")).toEqual({
+      currentStreak: 0,
+      longestStreak: 0,
+    });
+
+    expect(
+      computeUserStreaks(
+        ["2026-12-06", "2026-12-07", "2026-12-09"],
+        ["2026-12-08"],
+        "2026-12-09"
+      )
+    ).toEqual({
+      currentStreak: 3,
+      longestStreak: 3,
+    });
+
+    expect(
+      computeUserStreaks(
+        ["2026-12-01", "2026-12-02", "2026-12-03", "2026-12-04", "2026-12-07", "2026-12-08"],
+        [],
+        "2026-12-09"
+      )
+    ).toEqual({
+      currentStreak: 2,
+      longestStreak: 4,
+    });
+
+    expect(
+      computeUserStreaks(["2026-12-07", "2026-12-08"], [], "2026-12-10")
+    ).toEqual({
+      currentStreak: 0,
+      longestStreak: 2,
+    });
+  });
+
+  it("normalizes pagination bounds cleanly", () => {
+    expect(normalizeLeaderboardPagination({})).toEqual({ page: 1, pageSize: 20 });
+    expect(normalizeLeaderboardPagination({ page: "0", pageSize: "500" })).toEqual({
+      page: 1,
+      pageSize: 50,
+    });
+    expect(normalizeLeaderboardPagination({ page: "3.9", pageSize: "10" })).toEqual({
+      page: 3,
+      pageSize: 10,
+    });
+  });
+
+  it("resolves safe public usernames and builds ranked leaderboard entries", () => {
+    expect(resolveLeaderboardDisplayName("  Hero_01 ", "hero@gmail.com")).toBe("Hero_01");
+    expect(resolveLeaderboardDisplayName(null, "fallback_user@gmail.com")).toBe(
+      "fallback_user"
+    );
+
+    const entry = buildLeaderboardEntry({
+      rank: 2,
+      userId: "u-2",
+      username: "Surya_RPG",
+      email: "surya@gmail.com",
+      totalXP: 450,
+      streaks: { currentStreak: 3, longestStreak: 7 },
+      currentUserId: "u-2",
+    });
+
+    expect(entry).toEqual({
+      rank: 2,
+      userId: "u-2",
+      username: "Surya_RPG",
+      level: 4,
+      totalXP: 450,
+      currentStreak: 3,
+      longestStreak: 7,
+      isCurrentUser: true,
     });
   });
 });
