@@ -44,6 +44,7 @@ export default async function SettingsPage() {
       <div className="px-4 pt-6 space-y-4">
         <SettingsView
           email={user.email}
+          username={user.username ?? null}
           timezone={user.timezone}
           restShieldsPerWeek={user.restShieldsPerWeek}
           attributes={allAttrs}

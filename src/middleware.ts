@@ -12,7 +12,12 @@
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 
-const PUBLIC_PATHS = ["/login", "/register", "/api/health"];
+const PUBLIC_PATHS = [
+  "/login",
+  "/register",
+  "/api/health",
+  "/api/auth/check-username",
+];
 const SESSION_COOKIE = "rpg_session";
 
 export function middleware(request: NextRequest) {

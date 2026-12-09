@@ -5,19 +5,29 @@ import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { registerAction } from "@/actions/auth.actions";
 import type { RegisterInput } from "@/lib/validators";
+import { UsernameInput, type UsernameStatus } from "@/components/ui/UsernameInput";
 import { Zap } from "lucide-react";
 
 export default function RegisterPage() {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
+  const [username, setUsername] = useState("");
+  const [usernameStatus, setUsernameStatus] = useState<UsernameStatus>("idle");
 
   async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     setError(null);
+
+    if (usernameStatus === "taken" || usernameStatus === "invalid") {
+      setError("Please pick an available, valid username.");
+      return;
+    }
+
     const fd = new FormData(e.currentTarget);
     const input: RegisterInput = {
       email: fd.get("email") as string,
+      username,
       password: fd.get("password") as string,
       timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
     };
@@ -50,7 +60,21 @@ export default function RegisterPage() {
 
           <form onSubmit={handleSubmit} className="space-y-4">
             <div>
-              <label className="text-sm text-rpg-muted block mb-1">Email</label>
+              <label className="text-sm text-rpg-muted block mb-1">Custom Username</label>
+              <UsernameInput
+                value={username}
+                onChange={setUsername}
+                onStatusChange={setUsernameStatus}
+                required
+                placeholder="e.g. surya_rpg"
+              />
+              <p className="text-[11px] text-rpg-muted mt-1">
+                3–24 characters (letters, numbers, underscores). You can sign in with this too.
+              </p>
+            </div>
+
+            <div>
+              <label className="text-sm text-rpg-muted block mb-1">Email (Gmail)</label>
               <input
                 name="email"
                 type="email"
@@ -58,8 +82,8 @@ export default function RegisterPage() {
                 autoComplete="email"
                 className="w-full bg-rpg-surface border border-rpg-border rounded-xl px-4 py-3
                            text-rpg-text placeholder:text-rpg-muted focus:outline-none
-                           focus:border-rpg-accent transition-colors"
-                placeholder="you@example.com"
+                           focus:border-rpg-accent transition-colors text-sm"
+                placeholder="you@gmail.com"
               />
             </div>
 
@@ -73,7 +97,7 @@ export default function RegisterPage() {
                 autoComplete="new-password"
                 className="w-full bg-rpg-surface border border-rpg-border rounded-xl px-4 py-3
                            text-rpg-text placeholder:text-rpg-muted focus:outline-none
-                           focus:border-rpg-accent transition-colors"
+                           focus:border-rpg-accent transition-colors text-sm"
                 placeholder="Min 8 characters"
               />
             </div>
@@ -86,7 +110,11 @@ export default function RegisterPage() {
 
             <button
               type="submit"
-              disabled={isPending}
+              disabled={
+                isPending ||
+                usernameStatus === "taken" ||
+                usernameStatus === "invalid"
+              }
               className="rpg-btn-primary w-full disabled:opacity-60"
             >
               {isPending ? "Creating account..." : "Begin your journey ⚡"}

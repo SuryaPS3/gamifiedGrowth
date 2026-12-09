@@ -1,0 +1,2 @@
+ALTER TABLE "users" ADD COLUMN "username" varchar(32);--> statement-breakpoint
+CREATE UNIQUE INDEX "uq_users_username_lower" ON "users" USING btree (LOWER("username")) WHERE "users"."username" IS NOT NULL;

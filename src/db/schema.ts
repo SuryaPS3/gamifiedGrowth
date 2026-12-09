@@ -29,15 +29,24 @@ import {
 import { sql } from "drizzle-orm";
 
 // ─── USERS ───────────────────────────────────────────────────────────────────
-export const users = pgTable("users", {
-  id: uuid("id").primaryKey().defaultRandom(),
-  email: varchar("email", { length: 255 }).unique().notNull(),
-  passwordHash: text("password_hash").notNull(),
-  timezone: varchar("timezone", { length: 64 }).notNull().default("Asia/Kolkata"),
-  restShieldsPerWeek: integer("rest_shields_per_week").notNull().default(1),
-  emailVerifiedAt: timestamp("email_verified_at", { withTimezone: true }),
-  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
-});
+export const users = pgTable(
+  "users",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    email: varchar("email", { length: 255 }).unique().notNull(),
+    username: varchar("username", { length: 32 }),
+    passwordHash: text("password_hash").notNull(),
+    timezone: varchar("timezone", { length: 64 }).notNull().default("Asia/Kolkata"),
+    restShieldsPerWeek: integer("rest_shields_per_week").notNull().default(1),
+    emailVerifiedAt: timestamp("email_verified_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    uniqueIndex("uq_users_username_lower")
+      .on(sql`LOWER(${table.username})`)
+      .where(sql`${table.username} IS NOT NULL`),
+  ]
+);
 
 // ─── SESSIONS ────────────────────────────────────────────────────────────────
 export const sessions = pgTable(

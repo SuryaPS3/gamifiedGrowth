@@ -86,6 +86,7 @@ A mobile-first RPG habit tracker that turns your real-life daily routine into XP
 - [x] Configure production-safe Vercel build (`vercel.json` + `vercel-build`: runs `drizzle-kit migrate` only when `VERCEL_ENV=production`)
 - [x] Build `GET /api/export` (`?format=json` & `?format=csv`) + Export buttons in `/settings`
 - [x] Build dynamic XP engine (`src/lib/xp.engine.ts`): auto-selects XP from duration, gives **Discipline** +35% value, and scales XP up on repeated task completions
+- [x] Custom username support: unique case-insensitive `users.username` (`GET /api/auth/check-username`, `/register`, Settings claim/update, and email-or-username sign-in)
 - [ ] Connect GitHub repo to Vercel & set env vars (`DATABASE_URL`, `SESSION_SECRET`, `NEXT_PUBLIC_APP_URL`)
 - [ ] Install PWA on Android (Chrome → Add to Home Screen) or iOS (Safari → Share → Add to Home Screen)
 

@@ -14,8 +14,38 @@ import { z } from "zod";
 
 // ─── AUTH ─────────────────────────────────────────────────────────────────────
 
+const RESERVED_USERNAMES = new Set([
+  "admin",
+  "administrator",
+  "root",
+  "system",
+  "support",
+  "help",
+  "api",
+  "dashboard",
+  "login",
+  "register",
+  "settings",
+  "badges",
+]);
+
+export const UsernameSchema = z
+  .string()
+  .trim()
+  .min(3, "Username must be at least 3 characters")
+  .max(24, "Username must be at most 24 characters")
+  .regex(
+    /^[a-zA-Z0-9_]+$/,
+    "Username can only use letters, numbers, and underscores"
+  )
+  .refine(
+    (val) => !RESERVED_USERNAMES.has(val.toLowerCase()),
+    "This username is reserved"
+  );
+
 export const RegisterSchema = z.object({
   email: z.string().email("Invalid email address").toLowerCase().trim(),
+  username: UsernameSchema,
   password: z
     .string()
     .min(8, "Password must be at least 8 characters")
@@ -24,8 +54,12 @@ export const RegisterSchema = z.object({
 });
 
 export const LoginSchema = z.object({
-  email: z.string().email().toLowerCase().trim(),
+  identifier: z.string().trim().min(1, "Email or username required"),
   password: z.string().min(1, "Password required"),
+});
+
+export const UpdateUsernameSchema = z.object({
+  username: UsernameSchema,
 });
 
 // ─── ATTRIBUTES ───────────────────────────────────────────────────────────────
