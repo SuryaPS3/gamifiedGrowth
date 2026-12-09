@@ -13,7 +13,11 @@ import {
   getISOWeekKey,
   getISOWeekBounds,
   getPeriodKey,
+  getPeriodKeyForDate,
   isValidBackfillDate,
+  isValidIsoDate,
+  getDateRangeArray,
+  resolveHistoryRange,
 } from "@/lib/dates";
 import {
   extractDurationMinutes,
@@ -360,5 +364,76 @@ describe("validators — custom username & email/username login", () => {
     expect(
       LoginSchema.safeParse({ identifier: "   ", password: "secret" }).success
     ).toBe(false);
+  });
+});
+
+// ─── BACKFILL PERIOD KEY TESTS ────────────────────────────────────────────────
+
+describe("dates — backfill period key calculation", () => {
+  it("getPeriodKeyForDate resolves daily, weekly ISO week, and once keys accurately", () => {
+    expect(getPeriodKeyForDate("daily", "2026-12-08")).toBe("2026-12-08");
+    expect(getPeriodKeyForDate("weekly", "2026-12-08")).toBe("2026-W50");
+    expect(getPeriodKeyForDate("one_off", "2026-12-08")).toBe("once");
+  });
+});
+
+// ─── HISTORY DATE RANGE FILTER TESTS ──────────────────────────────────────────
+
+describe("dates — history range presets & custom from/to filter", () => {
+  it("defaults to last 4 days for fast queries when no params are supplied", () => {
+    const resolved = resolveHistoryRange({ today: "2026-12-09" });
+    expect(resolved).toEqual({
+      fromDate: "2026-12-06",
+      toDate: "2026-12-09",
+      daysBack: 4,
+      isCustomRange: false,
+    });
+    expect(getDateRangeArray(resolved.fromDate, resolved.toDate)).toEqual([
+      "2026-12-06",
+      "2026-12-07",
+      "2026-12-08",
+      "2026-12-09",
+    ]);
+  });
+
+  it("supports preset windows (4, 7, 14, 30, 90) and rejects unsupported values", () => {
+    expect(resolveHistoryRange({ days: "14", today: "2026-12-09" })).toEqual({
+      fromDate: "2026-11-26",
+      toDate: "2026-12-09",
+      daysBack: 14,
+      isCustomRange: false,
+    });
+    expect(resolveHistoryRange({ days: "999", today: "2026-12-09" }).daysBack).toBe(4);
+  });
+
+  it("resolves custom from/to dates, clamps future dates, and caps max span", () => {
+    expect(
+      resolveHistoryRange({
+        from: "2026-12-01",
+        to: "2026-12-05",
+        today: "2026-12-09",
+      })
+    ).toEqual({
+      fromDate: "2026-12-01",
+      toDate: "2026-12-05",
+      daysBack: 5,
+      isCustomRange: true,
+    });
+
+    // Future `to` clamped to today, invalid calendar date rejected
+    expect(isValidIsoDate("2026-02-31")).toBe(false);
+    expect(isValidIsoDate("2026-12-09")).toBe(true);
+    expect(
+      resolveHistoryRange({
+        from: "2026-01-01",
+        to: "2026-12-25",
+        today: "2026-12-09",
+      })
+    ).toEqual({
+      fromDate: "2026-06-13",
+      toDate: "2026-12-09",
+      daysBack: 180,
+      isCustomRange: true,
+    });
   });
 });

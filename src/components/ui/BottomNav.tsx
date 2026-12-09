@@ -2,11 +2,12 @@
 
 import { usePathname } from "next/navigation";
 import Link from "next/link";
-import { Home, Trophy, Settings } from "lucide-react";
+import { Home, History, Trophy, Settings } from "lucide-react";
 import { clsx } from "clsx";
 
 const NAV_ITEMS = [
   { href: "/dashboard", icon: Home, label: "Home" },
+  { href: "/history", icon: History, label: "History" },
   { href: "/badges", icon: Trophy, label: "Badges" },
   { href: "/settings", icon: Settings, label: "Settings" },
 ];
@@ -16,7 +17,7 @@ export function BottomNav() {
 
   return (
     <nav className="fixed bottom-0 left-0 right-0 max-w-lg mx-auto tab-bar-safe">
-      <div className="bg-rpg-card border-t border-rpg-border flex items-center justify-around px-6 pt-3 pb-4">
+      <div className="bg-rpg-card border-t border-rpg-border flex items-center justify-around px-4 pt-3 pb-4">
         {NAV_ITEMS.map(({ href, icon: Icon, label }) => {
           const isActive = pathname === href || pathname.startsWith(href + "/");
           return (
@@ -24,7 +25,7 @@ export function BottomNav() {
               key={href}
               href={href}
               className={clsx(
-                "flex flex-col items-center gap-1 px-4 py-1 rounded-xl transition-all",
+                "flex flex-col items-center gap-1 px-3 py-1 rounded-xl transition-all",
                 isActive ? "text-rpg-accent" : "text-rpg-muted hover:text-rpg-text"
               )}
             >
