@@ -13,6 +13,7 @@ import {
   getISOWeekKey,
   getISOWeekBounds,
   getPeriodKey,
+  getPeriodKeyForDate,
   isValidBackfillDate,
 } from "@/lib/dates";
 import {
@@ -360,5 +361,15 @@ describe("validators — custom username & email/username login", () => {
     expect(
       LoginSchema.safeParse({ identifier: "   ", password: "secret" }).success
     ).toBe(false);
+  });
+});
+
+// ─── BACKFILL PERIOD KEY TESTS ────────────────────────────────────────────────
+
+describe("dates — backfill period key calculation", () => {
+  it("getPeriodKeyForDate resolves daily, weekly ISO week, and once keys accurately", () => {
+    expect(getPeriodKeyForDate("daily", "2026-12-08")).toBe("2026-12-08");
+    expect(getPeriodKeyForDate("weekly", "2026-12-08")).toBe("2026-W50");
+    expect(getPeriodKeyForDate("one_off", "2026-12-08")).toBe("once");
   });
 });

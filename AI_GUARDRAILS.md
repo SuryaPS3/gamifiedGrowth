@@ -254,11 +254,12 @@ Server-side validation only. Never trust client-supplied `logDate` without this 
 │   │   ├── rate-limit.ts             # Postgres-backed sliding/fixed window auth rate limiter
 │   │   ├── dates.ts                  # Timezone-aware date & ISO week helpers (always use these)
 │   │   ├── validators.ts             # Zod schemas shared by server + client
-│   │   └── dashboard.data.ts         # Server-side parallel DB fetcher for dashboard RSC
+│   │   ├── dashboard.data.ts         # Server-side parallel DB fetcher for dashboard RSC
+│   │   └── history.data.ts           # Server-side fetcher for /history timeline, chart & backfill
 │   │
 │   ├── actions/
 │   │   ├── auth.actions.ts           # register (with username), login (email or username), updateUsername, logout
-│   │   ├── logs.actions.ts           # completeTask (XP cap + badge), logDebuff
+│   │   ├── logs.actions.ts           # completeTask (XP cap + badge), logDebuff, voidLogByIdAction
 │   │   ├── tasks.actions.ts          # createTask, archiveTask, categorization rules CRUD
 │   │   └── rest.actions.ts           # activateRestShieldAction, updateTimezoneAction
 │   │
@@ -270,12 +271,14 @@ Server-side validation only. Never trust client-supplied `logDate` without this 
 │   │   ├── login/page.tsx            # Login form (client component)
 │   │   ├── register/page.tsx         # Register form (client component)
 │   │   ├── dashboard/page.tsx        # ⭐ Main app page (Server Component + parallel fetches)
+│   │   ├── history/page.tsx          # Completed tasks history, XP bar chart, 2-day backfill
 │   │   ├── badges/page.tsx           # Badge Trophy Case page (earned + locked milestones)
 │   │   ├── settings/page.tsx         # Smart Keywords manager, quest archive, timezone, logout
 │   │   └── api/
 │   │       ├── health/route.ts       # GET /api/health (public)
 │   │       ├── auth/check-username/route.ts # GET live username availability check
 │   │       ├── badges/route.ts       # GET /api/badges (authenticated)
+│   │       ├── logs/route.ts         # GET /api/logs?from&to (authenticated history API)
 │   │       └── export/route.ts       # GET /api/export?format=json|csv (authenticated backup)
 │   │
 │   ├── components/
@@ -283,12 +286,14 @@ Server-side validation only. Never trust client-supplied `logDate` without this 
 │   │   │   ├── PlayerCard.tsx        # Radar chart + XP bar + Rest Shield drawer + badges
 │   │   │   ├── DailyChecklist.tsx    # Habit task list (daily/weekly/one_off) + debuff drawer
 │   │   │   └── QuickAddBar.tsx       # Live-categorized task/debuff creation form
+│   │   ├── history/
+│   │   │   └── HistoryView.tsx       # Daily XP chart, filters, 2-day backfill, timeline & undo
 │   │   ├── badges/
 │   │   │   └── BadgeTrophyCase.tsx   # Milestone badge showcase & next-milestone progress
 │   │   ├── settings/
 │   │   │   └── SettingsView.tsx      # Smart Keywords CRUD, archive quests, timezone, logout
 │   │   └── ui/
-│   │       ├── BottomNav.tsx         # Fixed bottom tab bar (Home / Badges / Settings)
+│   │       ├── BottomNav.tsx         # Fixed bottom tab bar (Home / History / Badges / Settings)
 │   │       └── UsernameInput.tsx     # Shared live-checked custom username field
 │   │
 │   └── tests/

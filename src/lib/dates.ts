@@ -59,6 +59,27 @@ export function getPeriodKey(
   return "once";
 }
 
+/**
+ * Compute period_key for an explicit 'YYYY-MM-DD' calendar date (used for backfills).
+ */
+export function getPeriodKeyForDate(
+  frequency: "daily" | "weekly" | "one_off",
+  logDate: string
+): string {
+  if (frequency === "daily") return logDate;
+  if (frequency === "weekly") {
+    const utcDate = parseDateUtc(logDate);
+    if (Number.isNaN(utcDate.getTime())) return logDate;
+    return formatInTimeZone(utcDate, "UTC", "RRRR-'W'II");
+  }
+  return "once";
+}
+
+/** Format a timestamp into a readable local time like '7:42 PM' in the user's timezone */
+export function formatTimeInTimezone(date: Date, timezone: string): string {
+  return formatInTimeZone(date, timezone, "h:mm a");
+}
+
 /** Get the last N days as 'YYYY-MM-DD' strings (for consistency chart) */
 export function getLastNDays(n: number, timezone: string, now: Date = new Date()): string[] {
   const days: string[] = [];

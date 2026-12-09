@@ -24,9 +24,14 @@ import {
   calculateEffectiveCompletionXp,
   extractDurationMinutes,
 } from "@/lib/xp.engine";
-import { getPeriodKey, getTodayInTimezone, isValidBackfillDate } from "@/lib/dates";
+import {
+  getPeriodKeyForDate,
+  getTodayInTimezone,
+  isValidBackfillDate,
+} from "@/lib/dates";
 import { CompleteTaskSchema, LogDebuffSchema } from "@/lib/validators";
 import { eq, and, sum, count, isNull, gt, lte } from "drizzle-orm";
+import { z } from "zod";
 
 export interface CompleteTaskResult {
   success: boolean;
@@ -77,9 +82,9 @@ export async function completeTaskAction(
 
       if (!task[0]) return { success: false, error: "Task not found." };
 
-      const periodKey = getPeriodKey(
+      const periodKey = getPeriodKeyForDate(
         task[0].frequency as "daily" | "weekly" | "one_off",
-        user.timezone
+        logDate
       );
 
       const [voided] = await db
@@ -105,6 +110,7 @@ export async function completeTaskAction(
       };
 
       revalidatePath("/dashboard");
+      revalidatePath("/history");
 
       return {
         success: true,
@@ -130,9 +136,9 @@ export async function completeTaskAction(
       if (!task) throw new Error("TASK_NOT_FOUND");
       if (task.isDebuff) throw new Error("USE_DEBUFF_ENDPOINT");
 
-      const periodKey = getPeriodKey(
+      const periodKey = getPeriodKeyForDate(
         task.frequency as "daily" | "weekly" | "one_off",
-        user.timezone
+        logDate
       );
 
       // Lock the attribute row to serialize concurrent taps (fix C1)
@@ -296,6 +302,7 @@ export async function completeTaskAction(
     }
 
     revalidatePath("/dashboard");
+    revalidatePath("/history");
     if (result.newBadges && result.newBadges.length > 0) {
       revalidatePath("/badges");
     }
@@ -366,6 +373,7 @@ export async function logDebuffAction(input: unknown): Promise<CompleteTaskResul
     }
 
     revalidatePath("/dashboard");
+    revalidatePath("/history");
 
     return {
       success: true,
@@ -382,6 +390,44 @@ export async function logDebuffAction(input: unknown): Promise<CompleteTaskResul
   } catch (err) {
     console.error("[logDebuffAction]", err);
     return { success: false, error: "Failed to log debuff." };
+  }
+}
+
+/** Soft-void a specific log entry by ID (used from History undo — never hard-delete) */
+export async function voidLogByIdAction(
+  logId: string
+): Promise<{ success: boolean; error?: string; xpRemoved?: number }> {
+  const user = await requireUser();
+
+  const parsedId = z.string().uuid("Invalid log ID").safeParse(logId);
+  if (!parsedId.success) {
+    return { success: false, error: parsedId.error.errors[0].message };
+  }
+
+  try {
+    const [voided] = await db
+      .update(taskLogs)
+      .set({ voidedAt: new Date() })
+      .where(
+        and(
+          eq(taskLogs.id, parsedId.data),
+          eq(taskLogs.userId, user.id),
+          isNull(taskLogs.voidedAt)
+        )
+      )
+      .returning({ xpAwarded: taskLogs.xpAwarded });
+
+    if (!voided) {
+      return { success: false, error: "Log entry not found or already undone." };
+    }
+
+    revalidatePath("/dashboard");
+    revalidatePath("/history");
+
+    return { success: true, xpRemoved: voided.xpAwarded };
+  } catch (err) {
+    console.error("[voidLogByIdAction]", err);
+    return { success: false, error: "Failed to undo log entry." };
   }
 }
 
