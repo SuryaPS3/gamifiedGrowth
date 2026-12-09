@@ -27,6 +27,8 @@ const RESERVED_USERNAMES = new Set([
   "register",
   "settings",
   "badges",
+  "history",
+  "leaderboard",
 ]);
 
 export const UsernameSchema = z
