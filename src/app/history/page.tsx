@@ -5,7 +5,7 @@ import { HistoryView } from "@/components/history/HistoryView";
 import { BottomNav } from "@/components/ui/BottomNav";
 
 interface HistoryPageProps {
-  searchParams: Promise<{ days?: string }>;
+  searchParams: Promise<{ days?: string; from?: string; to?: string }>;
 }
 
 export default async function HistoryPage({ searchParams }: HistoryPageProps) {
@@ -13,10 +13,11 @@ export default async function HistoryPage({ searchParams }: HistoryPageProps) {
   if (!user) redirect("/login");
 
   const params = await searchParams;
-  const parsedDays = Number(params.days ?? 30);
-  const daysBack = [7, 14, 30, 90].includes(parsedDays) ? parsedDays : 30;
-
-  const data = await getHistoryData(user, daysBack);
+  const data = await getHistoryData(user, {
+    days: params.days,
+    from: params.from,
+    to: params.to,
+  });
 
   return (
     <main className="min-h-dvh bg-rpg-bg pb-24 max-w-lg mx-auto">

@@ -2,10 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/session";
 import { db } from "@/db/client";
 import { attributes, specializations, taskLogs, tasks } from "@/db/schema";
-import { getLastNDays, getTodayInTimezone } from "@/lib/dates";
+import { getTodayInTimezone, resolveHistoryRange } from "@/lib/dates";
 import { and, desc, eq, gte, isNull, lte } from "drizzle-orm";
-
-const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
 export async function GET(request: NextRequest) {
   const user = await getCurrentUser();
@@ -14,14 +12,13 @@ export async function GET(request: NextRequest) {
   }
 
   const today = getTodayInTimezone(user.timezone);
-  const defaultFrom = getLastNDays(30, user.timezone)[0];
-
-  const rawFrom = request.nextUrl.searchParams.get("from");
-  const rawTo = request.nextUrl.searchParams.get("to");
+  const { fromDate: from, toDate: to } = resolveHistoryRange({
+    days: request.nextUrl.searchParams.get("days"),
+    from: request.nextUrl.searchParams.get("from"),
+    to: request.nextUrl.searchParams.get("to"),
+    today,
+  });
   const attributeId = request.nextUrl.searchParams.get("attributeId");
-
-  const from = rawFrom && DATE_RE.test(rawFrom) ? rawFrom : defaultFrom;
-  const to = rawTo && DATE_RE.test(rawTo) ? rawTo : today;
 
   const conditions = [
     eq(taskLogs.userId, user.id),

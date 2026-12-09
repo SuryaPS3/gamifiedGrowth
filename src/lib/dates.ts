@@ -105,3 +105,107 @@ export function isValidBackfillDate(
   );
   return diffDays >= 0 && diffDays <= maxDaysBack;
 }
+
+export const HISTORY_PRESET_DAYS = [4, 7, 14, 30, 90] as const;
+export const DEFAULT_HISTORY_DAYS = 4;
+export const MAX_CUSTOM_HISTORY_DAYS = 180;
+
+/** Strict calendar validation for 'YYYY-MM-DD' strings (rejects e.g. 2026-02-31) */
+export function isValidIsoDate(dateStr: string | null | undefined): dateStr is string {
+  if (!dateStr || !/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) return false;
+  const d = parseDateUtc(dateStr);
+  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === dateStr;
+}
+
+/** Add/subtract whole calendar days to a 'YYYY-MM-DD' string in pure UTC */
+export function addDaysToIsoDate(dateStr: string, deltaDays: number): string {
+  const d = parseDateUtc(dateStr);
+  if (Number.isNaN(d.getTime())) return dateStr;
+  return new Date(d.getTime() + deltaDays * 86_400_000).toISOString().slice(0, 10);
+}
+
+/** Enumerate 'YYYY-MM-DD' dates inclusively from fromDate to toDate (capped at maxDays) */
+export function getDateRangeArray(
+  fromDate: string,
+  toDate: string,
+  maxDays = MAX_CUSTOM_HISTORY_DAYS
+): string[] {
+  if (!isValidIsoDate(fromDate) || !isValidIsoDate(toDate) || fromDate > toDate) {
+    return [];
+  }
+  const startMs = parseDateUtc(fromDate).getTime();
+  const endMs = parseDateUtc(toDate).getTime();
+  const totalDays = Math.min(
+    Math.floor((endMs - startMs) / 86_400_000) + 1,
+    maxDays
+  );
+  const out: string[] = [];
+  for (let i = 0; i < totalDays; i++) {
+    out.push(new Date(startMs + i * 86_400_000).toISOString().slice(0, 10));
+  }
+  return out;
+}
+
+export interface ResolvedHistoryRange {
+  fromDate: string;
+  toDate: string;
+  daysBack: number;
+  isCustomRange: boolean;
+}
+
+/**
+ * Resolve history query bounds:
+ * - Defaults to the last 4 days for fast queries & light rendering
+ * - Supports preset windows (4, 7, 14, 30, 90 days)
+ * - Supports explicit custom [from, to] clamped <= today and max 180 days
+ */
+export function resolveHistoryRange(params: {
+  days?: number | string | null;
+  from?: string | null;
+  to?: string | null;
+  today: string;
+  defaultDays?: number;
+  maxCustomDays?: number;
+}): ResolvedHistoryRange {
+  const defaultDays = params.defaultDays ?? DEFAULT_HISTORY_DAYS;
+  const maxCustomDays = params.maxCustomDays ?? MAX_CUSTOM_HISTORY_DAYS;
+  const hasFrom = isValidIsoDate(params.from);
+  const hasTo = isValidIsoDate(params.to);
+
+  if (hasFrom || hasTo) {
+    const rawTo = hasTo ? params.to! : params.today;
+    const toDate = rawTo > params.today ? params.today : rawTo;
+    const fallbackFrom = addDaysToIsoDate(toDate, -(defaultDays - 1));
+    const rawFrom = hasFrom ? params.from! : fallbackFrom;
+    let fromDate = rawFrom > toDate ? toDate : rawFrom;
+
+    const spanDays =
+      Math.floor(
+        (parseDateUtc(toDate).getTime() - parseDateUtc(fromDate).getTime()) /
+          86_400_000
+      ) + 1;
+
+    if (spanDays > maxCustomDays) {
+      fromDate = addDaysToIsoDate(toDate, -(maxCustomDays - 1));
+    }
+
+    return {
+      fromDate,
+      toDate,
+      daysBack: Math.min(spanDays, maxCustomDays),
+      isCustomRange: true,
+    };
+  }
+
+  const parsedDays = Number(params.days);
+  const safeDays = (HISTORY_PRESET_DAYS as readonly number[]).includes(parsedDays)
+    ? parsedDays
+    : defaultDays;
+
+  return {
+    fromDate: addDaysToIsoDate(params.today, -(safeDays - 1)),
+    toDate: params.today,
+    daysBack: safeDays,
+    isCustomRange: false,
+  };
+}

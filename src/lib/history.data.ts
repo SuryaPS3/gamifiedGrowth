@@ -2,10 +2,8 @@
  * HISTORY DATA FETCHER — Routine RPG
  *
  * Server-side data access for `/history`.
- * Queries non-voided task_logs within the selected window (7/14/30/90 days),
- * joins all attributes/specializations/tasks (including archived ones so past
- * XP history always displays real labels), and builds daily XP chart data +
- * 2-day backfill options.
+ * Defaults to a lightweight 4-day window and supports presets (4/7/14/30/90 days)
+ * as well as bounded custom [from, to] date filters so queries stay fast.
  */
 
 import { db } from "@/db/client";
@@ -18,9 +16,11 @@ import {
   type User,
 } from "@/db/schema";
 import {
+  addDaysToIsoDate,
   formatTimeInTimezone,
-  getLastNDays,
+  getDateRangeArray,
   getTodayInTimezone,
+  resolveHistoryRange,
 } from "@/lib/dates";
 import { and, desc, eq, gte, isNull, lte } from "drizzle-orm";
 
@@ -63,7 +63,10 @@ export interface BackfillTaskOption {
 
 export interface HistoryData {
   today: string;
+  fromDate: string;
+  toDate: string;
   daysBack: number;
+  isCustomRange: boolean;
   timezone: string;
   logs: HistoryLogItem[];
   dailyChart: DailyChartPoint[];
@@ -80,6 +83,12 @@ export interface HistoryData {
   };
 }
 
+export interface HistoryQueryOptions {
+  days?: number | string | null;
+  from?: string | null;
+  to?: string | null;
+}
+
 function formatShortDate(dateStr: string): string {
   const [y, m, d] = dateStr.split("-").map(Number);
   const utc = new Date(Date.UTC(y, m - 1, d));
@@ -92,16 +101,21 @@ function formatShortDate(dateStr: string): string {
 
 export async function getHistoryData(
   user: User,
-  daysBack = 30
+  options: HistoryQueryOptions = {}
 ): Promise<HistoryData> {
-  const safeDays = [7, 14, 30, 90].includes(daysBack) ? daysBack : 30;
   const today = getTodayInTimezone(user.timezone);
-  const windowDays = getLastNDays(safeDays, user.timezone);
-  const fromDate = windowDays[0];
-  const last3Days = getLastNDays(3, user.timezone);
-  const backfillDates = [last3Days[1], last3Days[0]]; // yesterday, 2 days ago
+  const { fromDate, toDate, daysBack, isCustomRange } = resolveHistoryRange({
+    days: options.days,
+    from: options.from,
+    to: options.to,
+    today,
+  });
+  const yesterday = addDaysToIsoDate(today, -1);
+  const twoDaysAgo = addDaysToIsoDate(today, -2);
+  const backfillDates = [yesterday, twoDaysAgo];
+  const windowCoversBackfill = fromDate <= twoDaysAgo && toDate >= yesterday;
 
-  const [allAttrs, allSpecs, allTasks, logsRaw, restRows] = await Promise.all([
+  const [allAttrs, allSpecs, allTasks, logsRaw, restRows, backfillLogsRaw] = await Promise.all([
     db
       .select()
       .from(attributes)
@@ -120,7 +134,7 @@ export async function getHistoryData(
           eq(taskLogs.userId, user.id),
           isNull(taskLogs.voidedAt),
           gte(taskLogs.logDate, fromDate),
-          lte(taskLogs.logDate, today)
+          lte(taskLogs.logDate, toDate)
         )
       )
       .orderBy(desc(taskLogs.logDate), desc(taskLogs.loggedAt)),
@@ -131,9 +145,26 @@ export async function getHistoryData(
         and(
           eq(restDays.userId, user.id),
           gte(restDays.restDate, fromDate),
-          lte(restDays.restDate, today)
+          lte(restDays.restDate, toDate)
         )
       ),
+    windowCoversBackfill
+      ? Promise.resolve(null)
+      : db
+          .select({
+            taskId: taskLogs.taskId,
+            logDate: taskLogs.logDate,
+            xpBase: taskLogs.xpBase,
+          })
+          .from(taskLogs)
+          .where(
+            and(
+              eq(taskLogs.userId, user.id),
+              isNull(taskLogs.voidedAt),
+              gte(taskLogs.logDate, twoDaysAgo),
+              lte(taskLogs.logDate, yesterday)
+            )
+          ),
   ]);
 
   const attrMap = new Map(allAttrs.map((a) => [a.id, a]));
@@ -165,8 +196,9 @@ export async function getHistoryData(
     };
   });
 
-  // Daily chart over last 14 days (or window if 7d)
-  const chartDays = getLastNDays(Math.min(safeDays, 14), user.timezone);
+  // Daily chart over the selected window (capped to trailing 14 days for readability)
+  const chartFrom = daysBack > 14 ? addDaysToIsoDate(toDate, -13) : fromDate;
+  const chartDays = getDateRangeArray(chartFrom, toDate, 14);
   const byDayTotals = new Map<
     string,
     { positiveXp: number; debuffXp: number; netXp: number }
@@ -196,10 +228,17 @@ export async function getHistoryData(
     };
   });
 
-  // Track which daily tasks are already completed on backfill dates
+  // Track which daily tasks are already completed on backfill dates (even when viewing custom older ranges)
+  const completedSource = backfillLogsRaw
+    ? backfillLogsRaw.map((l) => ({
+        taskId: l.taskId,
+        logDate: l.logDate,
+        isDebuff: l.xpBase < 0,
+      }))
+    : logs;
   const completedTaskIdsByDate: Record<string, string[]> = {};
   for (const d of backfillDates) {
-    completedTaskIdsByDate[d] = logs
+    completedTaskIdsByDate[d] = completedSource
       .filter((l) => l.logDate === d && !l.isDebuff)
       .map((l) => l.taskId);
   }
@@ -236,7 +275,10 @@ export async function getHistoryData(
 
   return {
     today,
-    daysBack: safeDays,
+    fromDate,
+    toDate,
+    daysBack,
+    isCustomRange,
     timezone: user.timezone,
     logs,
     dailyChart,

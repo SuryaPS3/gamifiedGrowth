@@ -18,6 +18,7 @@ import {
   History,
   Search,
   RotateCcw,
+  Calendar,
   CalendarPlus,
   Shield,
   Check,
@@ -70,6 +71,11 @@ export function HistoryView({ data }: HistoryViewProps) {
   // Backfill drawer state
   const [showBackfill, setShowBackfill] = useState(false);
   const [backfillDate, setBackfillDate] = useState(data.backfillDates[0] ?? "");
+
+  // Custom date range state
+  const [showCustomRange, setShowCustomRange] = useState(data.isCustomRange);
+  const [customFrom, setCustomFrom] = useState(data.fromDate);
+  const [customTo, setCustomTo] = useState(data.toDate);
 
   const restMap = useMemo(
     () => new Map(data.restDays.map((r) => [r.restDate, r.reason])),
@@ -154,7 +160,9 @@ export function HistoryView({ data }: HistoryViewProps) {
             <div>
               <h1 className="text-lg font-bold">Quest History</h1>
               <p className="text-xs text-rpg-muted">
-                Last {data.daysBack} days ({data.timezone})
+                {data.isCustomRange
+                  ? `${data.fromDate} → ${data.toDate} (${data.daysBack}d · ${data.timezone})`
+                  : `Last ${data.daysBack} days (${data.timezone})`}
               </p>
             </div>
           </div>
@@ -197,22 +205,109 @@ export function HistoryView({ data }: HistoryViewProps) {
           </div>
         </div>
 
-        {/* Time Range Pills */}
-        <div className="flex gap-2">
-          {[7, 14, 30, 90].map((d) => (
-            <Link
-              key={d}
-              href={`/history?days=${d}`}
+        {/* Time Range Pills + Custom Date Toggle */}
+        <div className="space-y-2.5">
+          <div className="flex gap-1.5">
+            {[4, 7, 14, 30, 90].map((d) => (
+              <Link
+                key={d}
+                href={`/history?days=${d}`}
+                onClick={() => setShowCustomRange(false)}
+                className={clsx(
+                  "flex-1 text-center py-1.5 rounded-lg text-xs font-medium border transition-colors",
+                  !data.isCustomRange && data.daysBack === d
+                    ? "border-rpg-accent bg-rpg-accent/15 text-rpg-accent"
+                    : "border-rpg-border text-rpg-muted hover:text-rpg-text"
+                )}
+              >
+                {d}d
+              </Link>
+            ))}
+            <button
+              type="button"
+              onClick={() => {
+                setCustomFrom(data.fromDate);
+                setCustomTo(data.toDate);
+                setShowCustomRange((v) => !v);
+              }}
               className={clsx(
-                "flex-1 text-center py-1.5 rounded-lg text-xs font-medium border transition-colors",
-                data.daysBack === d
+                "px-2.5 py-1.5 rounded-lg text-xs font-medium border transition-colors flex items-center gap-1",
+                data.isCustomRange || showCustomRange
                   ? "border-rpg-accent bg-rpg-accent/15 text-rpg-accent"
                   : "border-rpg-border text-rpg-muted hover:text-rpg-text"
               )}
             >
-              {d}d
-            </Link>
-          ))}
+              <Calendar className="w-3.5 h-3.5" />
+              <span>Custom</span>
+            </button>
+          </div>
+
+          {showCustomRange && (
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (!customFrom || !customTo) return;
+                const [from, to] =
+                  customFrom <= customTo
+                    ? [customFrom, customTo]
+                    : [customTo, customFrom];
+                router.push(`/history?from=${from}&to=${to}`);
+              }}
+              className="bg-rpg-surface border border-rpg-border rounded-xl p-3 space-y-2.5"
+            >
+              <div className="grid grid-cols-2 gap-2">
+                <label className="space-y-1">
+                  <span className="block text-[10px] uppercase tracking-wider text-rpg-muted">
+                    From date
+                  </span>
+                  <input
+                    type="date"
+                    value={customFrom}
+                    max={customTo || data.today}
+                    onChange={(e) => setCustomFrom(e.target.value)}
+                    required
+                    className="w-full bg-rpg-bg border border-rpg-border rounded-lg px-2.5 py-1.5 text-xs text-rpg-text focus:outline-none focus:border-rpg-accent"
+                  />
+                </label>
+                <label className="space-y-1">
+                  <span className="block text-[10px] uppercase tracking-wider text-rpg-muted">
+                    To date
+                  </span>
+                  <input
+                    type="date"
+                    value={customTo}
+                    min={customFrom || undefined}
+                    max={data.today}
+                    onChange={(e) => setCustomTo(e.target.value)}
+                    required
+                    className="w-full bg-rpg-bg border border-rpg-border rounded-lg px-2.5 py-1.5 text-xs text-rpg-text focus:outline-none focus:border-rpg-accent"
+                  />
+                </label>
+              </div>
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11px] text-rpg-muted">
+                  Bounded query (max 180d)
+                </span>
+                <div className="flex items-center gap-2">
+                  {data.isCustomRange && (
+                    <Link
+                      href="/history"
+                      onClick={() => setShowCustomRange(false)}
+                      className="text-xs text-rpg-muted hover:text-rpg-text px-2 py-1"
+                    >
+                      Reset 4d
+                    </Link>
+                  )}
+                  <button
+                    type="submit"
+                    className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-rpg-accent text-white hover:opacity-90 transition-opacity"
+                  >
+                    Apply Range
+                  </button>
+                </div>
+              </div>
+            </form>
+          )}
         </div>
       </div>
 
