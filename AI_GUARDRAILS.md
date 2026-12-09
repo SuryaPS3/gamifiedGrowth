@@ -257,7 +257,7 @@ Server-side validation only. Never trust client-supplied `logDate` without this 
 │   │   └── dashboard.data.ts         # Server-side parallel DB fetcher for dashboard RSC
 │   │
 │   ├── actions/
-│   │   ├── auth.actions.ts           # register, login (rate-limited), logout
+│   │   ├── auth.actions.ts           # register (with username), login (email or username), updateUsername, logout
 │   │   ├── logs.actions.ts           # completeTask (XP cap + badge), logDebuff
 │   │   ├── tasks.actions.ts          # createTask, archiveTask, categorization rules CRUD
 │   │   └── rest.actions.ts           # activateRestShieldAction, updateTimezoneAction
@@ -274,6 +274,7 @@ Server-side validation only. Never trust client-supplied `logDate` without this 
 │   │   ├── settings/page.tsx         # Smart Keywords manager, quest archive, timezone, logout
 │   │   └── api/
 │   │       ├── health/route.ts       # GET /api/health (public)
+│   │       ├── auth/check-username/route.ts # GET live username availability check
 │   │       ├── badges/route.ts       # GET /api/badges (authenticated)
 │   │       └── export/route.ts       # GET /api/export?format=json|csv (authenticated backup)
 │   │
@@ -287,7 +288,8 @@ Server-side validation only. Never trust client-supplied `logDate` without this 
 │   │   ├── settings/
 │   │   │   └── SettingsView.tsx      # Smart Keywords CRUD, archive quests, timezone, logout
 │   │   └── ui/
-│   │       └── BottomNav.tsx         # Fixed bottom tab bar (Home / Badges / Settings)
+│   │       ├── BottomNav.tsx         # Fixed bottom tab bar (Home / Badges / Settings)
+│   │       └── UsernameInput.tsx     # Shared live-checked custom username field
 │   │
 │   └── tests/
 │       └── engine.test.ts            # Unit tests: leveling, categorizer, dates/period keys

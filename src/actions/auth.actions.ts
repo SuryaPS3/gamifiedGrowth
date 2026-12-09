@@ -3,24 +3,25 @@
 /**
  * AUTH SERVER ACTIONS — Routine RPG
  *
- * Registration atomically creates user + 8 attributes + 10 specializations
+ * Registration atomically creates user (email + custom username) + 8 attributes + 10 specializations
  * in a single WebSocket transaction (fix S6 from v0.7 review).
  *
- * Login uses constant-time comparison to prevent timing attacks.
- * Rate limiting placeholder — integrate Upstash in Phase 2 (fix S3).
+ * Login accepts EITHER email or custom username (case-insensitive) and uses
+ * constant-time comparison to prevent timing attacks.
  */
 
 import { redirect } from "next/navigation";
+import { revalidatePath } from "next/cache";
 import bcrypt from "bcryptjs";
-import { dbWs } from "@/db/client";
-import { db } from "@/db/client";
+import { dbWs, db } from "@/db/client";
 import { users, attributes, specializations } from "@/db/schema";
-import { eq } from "drizzle-orm";
-import { createSession, destroySession } from "@/lib/session";
+import { and, eq, ne, sql } from "drizzle-orm";
+import { createSession, destroySession, requireUser } from "@/lib/session";
 import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
 import {
   RegisterSchema,
   LoginSchema,
+  UpdateUsernameSchema,
   type RegisterInput,
   type LoginInput,
 } from "@/lib/validators";
@@ -28,13 +29,22 @@ import { STARTER_ATTRIBUTES, STARTER_SPECIALIZATIONS } from "@/db/starter-data";
 
 type ActionResult = { success: true } | { success: false; error: string };
 
+function isPgUniqueViolation(err: unknown): boolean {
+  return (
+    typeof err === "object" &&
+    err !== null &&
+    "code" in err &&
+    (err as { code?: string }).code === "23505"
+  );
+}
+
 /** Register a new user with atomic seeding of all starter data */
 export async function registerAction(input: RegisterInput): Promise<ActionResult> {
   const parsed = RegisterSchema.safeParse(input);
   if (!parsed.success) {
     return { success: false, error: parsed.error.errors[0].message };
   }
-  const { email, password, timezone } = parsed.data;
+  const { email, username, password, timezone } = parsed.data;
 
   try {
     // Rate limit registrations per IP (10 per 15 minutes)
@@ -52,21 +62,32 @@ export async function registerAction(input: RegisterInput): Promise<ActionResult
 
     // Atomic transaction: user + attributes + specializations
     const newUserId = await dbWs.transaction(async (tx) => {
+      // Check for existing username (case-insensitive)
+      const existingUsername = await tx
+        .select({ id: users.id })
+        .from(users)
+        .where(sql`LOWER(${users.username}) = LOWER(${username})`)
+        .limit(1);
+
+      if (existingUsername.length > 0) {
+        throw new Error("USERNAME_TAKEN");
+      }
+
       // Check for existing email (unique violation = account enumeration risk)
-      const existing = await tx
+      const existingEmail = await tx
         .select({ id: users.id })
         .from(users)
         .where(eq(users.email, email))
         .limit(1);
 
-      if (existing.length > 0) {
+      if (existingEmail.length > 0) {
         throw new Error("EMAIL_EXISTS");
       }
 
       // Insert user
       const [newUser] = await tx
         .insert(users)
-        .values({ email, passwordHash, timezone })
+        .values({ email, username, passwordHash, timezone })
         .returning({ id: users.id });
 
       // Insert 8 starter attributes
@@ -105,42 +126,65 @@ export async function registerAction(input: RegisterInput): Promise<ActionResult
 
     return { success: true };
   } catch (err: unknown) {
+    if (err instanceof Error && err.message === "USERNAME_TAKEN") {
+      return {
+        success: false,
+        error: "That username is already taken. Please choose another.",
+      };
+    }
     if (err instanceof Error && err.message === "EMAIL_EXISTS") {
-      // Generic error — don't enumerate accounts
-      return { success: false, error: "Could not create account. Try a different email." };
+      return {
+        success: false,
+        error: "Could not create account. Try a different email.",
+      };
+    }
+    if (isPgUniqueViolation(err)) {
+      return {
+        success: false,
+        error: "Email or username is already in use.",
+      };
     }
     console.error("[registerAction]", err);
     return { success: false, error: "Something went wrong. Please try again." };
   }
 }
 
-/** Login with constant-time password comparison */
+/** Login with EITHER email or custom username (case-insensitive) */
 export async function loginAction(input: LoginInput): Promise<ActionResult> {
   const parsed = LoginSchema.safeParse(input);
   if (!parsed.success) {
-    return { success: false, error: "Invalid email or password." };
+    return { success: false, error: "Invalid credentials." };
   }
-  const { email, password } = parsed.data;
+  const { identifier, password } = parsed.data;
+  const normalizedIdentifier = identifier.toLowerCase();
 
   try {
-    // Rate limit login attempts by IP (20/15m) and email (10/15m)
+    // Rate limit login attempts by IP (20/15m) and identifier (10/15m)
     const ip = await getClientIp();
-    const [ipLimit, emailLimit] = await Promise.all([
+    const [ipLimit, idLimit] = await Promise.all([
       checkRateLimit(`login:ip:${ip}`, 20, 900),
-      checkRateLimit(`login:email:${email}`, 10, 900),
+      checkRateLimit(`login:id:${normalizedIdentifier}`, 10, 900),
     ]);
-    if (!ipLimit.allowed || !emailLimit.allowed) {
-      const retrySec = Math.max(ipLimit.retryAfterSeconds, emailLimit.retryAfterSeconds);
+    if (!ipLimit.allowed || !idLimit.allowed) {
+      const retrySec = Math.max(
+        ipLimit.retryAfterSeconds,
+        idLimit.retryAfterSeconds
+      );
       return {
         success: false,
         error: `Too many login attempts. Try again in ${Math.ceil(retrySec / 60)} min.`,
       };
     }
 
+    const isEmail = identifier.includes("@");
     const result = await db
       .select()
       .from(users)
-      .where(eq(users.email, email))
+      .where(
+        isEmail
+          ? eq(users.email, normalizedIdentifier)
+          : sql`LOWER(${users.username}) = LOWER(${identifier})`
+      )
       .limit(1);
 
     // Always run bcrypt compare to prevent timing attacks (even if user not found)
@@ -150,7 +194,7 @@ export async function loginAction(input: LoginInput): Promise<ActionResult> {
     const isValid = await bcrypt.compare(password, hashToCompare);
 
     if (!result[0] || !isValid) {
-      return { success: false, error: "Invalid email or password." };
+      return { success: false, error: "Invalid email/username or password." };
     }
 
     await createSession(result[0].id);
@@ -158,6 +202,54 @@ export async function loginAction(input: LoginInput): Promise<ActionResult> {
   } catch (err) {
     console.error("[loginAction]", err);
     return { success: false, error: "Something went wrong." };
+  }
+}
+
+/** Claim or update custom username for an existing logged-in user */
+export async function updateUsernameAction(input: unknown): Promise<ActionResult> {
+  const user = await requireUser();
+  const parsed = UpdateUsernameSchema.safeParse(input);
+  if (!parsed.success) {
+    return { success: false, error: parsed.error.errors[0].message };
+  }
+  const { username } = parsed.data;
+
+  try {
+    const existing = await db
+      .select({ id: users.id })
+      .from(users)
+      .where(
+        and(
+          sql`LOWER(${users.username}) = LOWER(${username})`,
+          ne(users.id, user.id)
+        )
+      )
+      .limit(1);
+
+    if (existing.length > 0) {
+      return {
+        success: false,
+        error: "That username is already taken. Please choose another.",
+      };
+    }
+
+    await db
+      .update(users)
+      .set({ username })
+      .where(eq(users.id, user.id));
+
+    revalidatePath("/dashboard");
+    revalidatePath("/settings");
+    return { success: true };
+  } catch (err) {
+    if (isPgUniqueViolation(err)) {
+      return {
+        success: false,
+        error: "That username is already taken. Please choose another.",
+      };
+    }
+    console.error("[updateUsernameAction]", err);
+    return { success: false, error: "Failed to update username." };
   }
 }
 

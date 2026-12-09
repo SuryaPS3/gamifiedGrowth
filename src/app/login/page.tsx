@@ -17,7 +17,7 @@ export default function LoginPage() {
 
     startTransition(async () => {
       const result = await loginAction({
-        email: fd.get("email") as string,
+        identifier: fd.get("identifier") as string,
         password: fd.get("password") as string,
       });
       if (result.success) {
@@ -41,20 +41,20 @@ export default function LoginPage() {
 
         <div className="rpg-card p-6">
           <h2 className="text-xl font-semibold mb-1">Welcome back</h2>
-          <p className="text-rpg-muted text-sm mb-6">Log in to continue your journey.</p>
+          <p className="text-rpg-muted text-sm mb-6">Log in with your email or custom username.</p>
 
           <form onSubmit={handleSubmit} className="space-y-4">
             <div>
-              <label className="text-sm text-rpg-muted block mb-1">Email</label>
+              <label className="text-sm text-rpg-muted block mb-1">Email or Username</label>
               <input
-                name="email"
-                type="email"
+                name="identifier"
+                type="text"
                 required
-                autoComplete="email"
+                autoComplete="username"
                 className="w-full bg-rpg-surface border border-rpg-border rounded-xl px-4 py-3
                            text-rpg-text placeholder:text-rpg-muted focus:outline-none
-                           focus:border-rpg-accent transition-colors"
-                placeholder="you@example.com"
+                           focus:border-rpg-accent transition-colors text-sm"
+                placeholder="you@gmail.com or surya_rpg"
               />
             </div>
 
@@ -67,7 +67,7 @@ export default function LoginPage() {
                 autoComplete="current-password"
                 className="w-full bg-rpg-surface border border-rpg-border rounded-xl px-4 py-3
                            text-rpg-text placeholder:text-rpg-muted focus:outline-none
-                           focus:border-rpg-accent transition-colors"
+                           focus:border-rpg-accent transition-colors text-sm"
                 placeholder="Your password"
               />
             </div>

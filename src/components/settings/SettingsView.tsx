@@ -9,7 +9,8 @@ import {
   archiveTaskAction,
 } from "@/actions/tasks.actions";
 import { updateTimezoneAction } from "@/actions/rest.actions";
-import { logoutAction } from "@/actions/auth.actions";
+import { logoutAction, updateUsernameAction } from "@/actions/auth.actions";
+import { UsernameInput, type UsernameStatus } from "@/components/ui/UsernameInput";
 import type {
   Attribute,
   Specialization,
@@ -25,11 +26,13 @@ import {
   Globe,
   Shield,
   Download,
+  UserCheck,
 } from "lucide-react";
 import { clsx } from "clsx";
 
 interface SettingsViewProps {
   email: string;
+  username: string | null;
   timezone: string;
   restShieldsPerWeek: number;
   attributes: Attribute[];
@@ -49,6 +52,7 @@ const COMMON_TIMEZONES = [
 
 export function SettingsView({
   email,
+  username,
   timezone,
   restShieldsPerWeek,
   attributes,
@@ -67,6 +71,10 @@ export function SettingsView({
 
   // Timezone form state
   const [tz, setTz] = useState(timezone);
+
+  // Username form state
+  const [customUsername, setCustomUsername] = useState(username ?? "");
+  const [usernameStatus, setUsernameStatus] = useState<UsernameStatus>("idle");
 
   const attrMap = new Map(attributes.map((a) => [a.id, a]));
   const specMap = new Map(specializations.map((s) => [s.id, s]));
@@ -134,6 +142,25 @@ export function SettingsView({
     });
   }
 
+  function handleSaveUsername(e: React.FormEvent) {
+    e.preventDefault();
+    if (!customUsername.trim()) return;
+    if (usernameStatus === "taken" || usernameStatus === "invalid") {
+      toast.error("Please choose an available, valid username.");
+      return;
+    }
+
+    startTransition(async () => {
+      const res = await updateUsernameAction({ username: customUsername.trim() });
+      if (res.success) {
+        toast.success(`Username updated to ${customUsername.trim()}!`);
+        router.refresh();
+      } else {
+        toast.error(res.error ?? "Could not update username.");
+      }
+    });
+  }
+
   const timezoneOptions = Array.from(new Set([timezone, ...COMMON_TIMEZONES]));
 
   return (
@@ -142,7 +169,10 @@ export function SettingsView({
       <div className="rpg-card p-5 flex items-center justify-between">
         <div>
           <h1 className="text-lg font-bold">Settings</h1>
-          <p className="text-xs text-rpg-muted">{email}</p>
+          <p className="text-xs text-rpg-muted">
+            {username ? `@${username} · ` : ""}
+            {email}
+          </p>
         </div>
         <form action={logoutAction}>
           <button
@@ -151,6 +181,45 @@ export function SettingsView({
           >
             <LogOut className="w-4 h-4" />
             <span>Log out</span>
+          </button>
+        </form>
+      </div>
+
+      {/* Custom Username */}
+      <div className="rpg-card p-5 space-y-3">
+        <div className="flex items-center gap-2">
+          <UserCheck className="w-4 h-4 text-rpg-accent" />
+          <div>
+            <h2 className="font-semibold text-sm">Custom Username</h2>
+            <p className="text-xs text-rpg-muted">
+              Used on your Player Card and as an alternative to email when signing in.
+            </p>
+          </div>
+        </div>
+
+        <form onSubmit={handleSaveUsername} className="space-y-2.5">
+          <UsernameInput
+            value={customUsername}
+            onChange={setCustomUsername}
+            onStatusChange={setUsernameStatus}
+            currentUsername={username}
+            required
+            placeholder="Choose a unique username (e.g. surya_rpg)"
+          />
+          <button
+            type="submit"
+            disabled={
+              isPending ||
+              !customUsername.trim() ||
+              usernameStatus === "taken" ||
+              usernameStatus === "invalid" ||
+              (Boolean(username) &&
+                customUsername.trim().toLowerCase() === username?.toLowerCase())
+            }
+            className="bg-rpg-accent hover:bg-violet-500 text-white text-xs font-semibold
+                       px-4 py-2 rounded-xl disabled:opacity-50 transition-colors"
+          >
+            {username ? "Update Username" : "Claim Username"}
           </button>
         </form>
       </div>

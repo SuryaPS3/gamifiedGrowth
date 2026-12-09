@@ -21,6 +21,11 @@ import {
   getRepetitionMultiplier,
   calculateEffectiveCompletionXp,
 } from "@/lib/xp.engine";
+import {
+  UsernameSchema,
+  RegisterSchema,
+  LoginSchema,
+} from "@/lib/validators";
 
 // ─── LEVELING ENGINE TESTS ────────────────────────────────────────────────────
 
@@ -314,5 +319,46 @@ describe("xp.engine — duration scaling, discipline boost & repetition bonus", 
     const thirtieth = calculateEffectiveCompletionXp(20, 30);
     expect(fifth.effectiveXp).toBeGreaterThan(first.effectiveXp);
     expect(thirtieth.effectiveXp).toBe(30);
+  });
+});
+
+// ─── CUSTOM USERNAME & AUTH VALIDATION TESTS ──────────────────────────────────
+
+describe("validators — custom username & email/username login", () => {
+  it("UsernameSchema accepts valid usernames and preserves casing", () => {
+    const parsed = UsernameSchema.parse("  Surya_RPG99 ");
+    expect(parsed).toBe("Surya_RPG99");
+  });
+
+  it("UsernameSchema rejects short, symbol, @, and reserved usernames", () => {
+    expect(UsernameSchema.safeParse("ab").success).toBe(false);
+    expect(UsernameSchema.safeParse("surya@gmail.com").success).toBe(false);
+    expect(UsernameSchema.safeParse("surya rpg").success).toBe(false);
+    expect(UsernameSchema.safeParse("Admin").success).toBe(false);
+  });
+
+  it("RegisterSchema validates email + custom username + password", () => {
+    const res = RegisterSchema.safeParse({
+      email: "Test@Gmail.com",
+      username: "Hero_01",
+      password: "password123",
+    });
+    expect(res.success).toBe(true);
+    if (res.success) {
+      expect(res.data.email).toBe("test@gmail.com");
+      expect(res.data.username).toBe("Hero_01");
+    }
+  });
+
+  it("LoginSchema accepts either email or custom username", () => {
+    expect(
+      LoginSchema.safeParse({ identifier: "you@gmail.com", password: "secret" }).success
+    ).toBe(true);
+    expect(
+      LoginSchema.safeParse({ identifier: "Hero_01", password: "secret" }).success
+    ).toBe(true);
+    expect(
+      LoginSchema.safeParse({ identifier: "   ", password: "secret" }).success
+    ).toBe(false);
   });
 });

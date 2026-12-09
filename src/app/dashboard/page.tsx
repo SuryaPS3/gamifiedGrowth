@@ -28,7 +28,7 @@ export default async function DashboardPage() {
           restShieldsMax={data.restShieldsMax}
           isRestDayToday={data.isRestDayToday}
           today={data.today}
-          userName={data.user.email.split("@")[0]}
+          userName={data.user.username ?? data.user.email.split("@")[0]}
         />
       </section>
 

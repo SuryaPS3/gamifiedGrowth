@@ -125,6 +125,7 @@ export async function GET(request: NextRequest) {
     profile: {
       id: user.id,
       email: user.email,
+      username: user.username ?? null,
       timezone: user.timezone,
       restShieldsPerWeek: user.restShieldsPerWeek,
       createdAt: user.createdAt,

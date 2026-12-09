@@ -87,7 +87,7 @@ export function PlayerCard({
         <div>
           <p className="text-rpg-muted text-xs uppercase tracking-widest">Player</p>
           <div className="flex items-center gap-2">
-            <h2 className="text-xl font-bold capitalize">{userName}</h2>
+            <h2 className="text-xl font-bold">{userName}</h2>
             {isRestDayToday && (
               <span className="text-xs px-2 py-0.5 rounded-full bg-rpg-sky/15 text-rpg-sky border border-rpg-sky/30">
                 Rested
