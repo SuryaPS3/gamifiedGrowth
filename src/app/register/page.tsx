@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { registerAction } from "@/actions/auth.actions";
 import type { RegisterInput } from "@/lib/validators";
 import { UsernameInput, type UsernameStatus } from "@/components/ui/UsernameInput";
+import { GoogleSignInButton } from "@/components/auth/GoogleSignInButton";
 import { Zap } from "lucide-react";
 
 export default function RegisterPage() {
@@ -120,6 +121,17 @@ export default function RegisterPage() {
               {isPending ? "Creating account..." : "Begin your journey ⚡"}
             </button>
           </form>
+
+          <div className="relative my-5">
+            <div className="absolute inset-0 flex items-center">
+              <div className="w-full border-t border-rpg-border" />
+            </div>
+            <div className="relative flex justify-center text-xs uppercase">
+              <span className="bg-rpg-card px-2.5 text-rpg-muted">or</span>
+            </div>
+          </div>
+
+          <GoogleSignInButton label="Sign up with Google" disabled={isPending} />
 
           <p className="text-center text-rpg-muted text-sm mt-4">
             Already have an account?{" "}
