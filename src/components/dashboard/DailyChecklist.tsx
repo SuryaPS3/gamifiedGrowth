@@ -12,13 +12,15 @@ import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { completeTaskAction, logDebuffAction } from "@/actions/logs.actions";
 import type { AttributeWithLevel, DashboardTask } from "@/lib/dashboard.data";
-import { Check, Minus, AlertTriangle, X } from "lucide-react";
+import { Check, Minus, AlertTriangle, X, Swords, HelpCircle, Plus } from "lucide-react";
 import { clsx } from "clsx";
 
 interface DailyChecklistProps {
   tasks: DashboardTask[];
   attributes: AttributeWithLevel[];
   today: string;
+  onForgeQuest?: () => void;
+  onOpenTutorial?: () => void;
 }
 
 const ATTR_ICONS: Record<string, string> = {
@@ -26,7 +28,12 @@ const ATTR_ICONS: Record<string, string> = {
   creativity: "🎸", social: "🤝", career: "💼", discipline: "🛡️",
 };
 
-export function DailyChecklist({ tasks, attributes }: DailyChecklistProps) {
+export function DailyChecklist({
+  tasks,
+  attributes,
+  onForgeQuest,
+  onOpenTutorial,
+}: DailyChecklistProps) {
   const router = useRouter();
   const [completedIds, setCompletedIds] = useState<Set<string>>(
     () => new Set(tasks.filter((t) => !t.isDebuff && t.isCompletedToday).map((t) => t.id))
@@ -158,32 +165,77 @@ export function DailyChecklist({ tasks, attributes }: DailyChecklistProps) {
 
   const habitTasks = tasks.filter((t) => !t.isDebuff);
   const debuffTasks = tasks.filter((t) => t.isDebuff);
+  const questProgressPct =
+    habitTasks.length > 0
+      ? Math.round((completedIds.size / habitTasks.length) * 100)
+      : 0;
 
   if (habitTasks.length === 0 && debuffTasks.length === 0) {
     return (
-      <div className="rpg-card p-6 text-center">
-        <p className="text-rpg-muted text-sm">No quests yet.</p>
-        <p className="text-rpg-muted text-xs mt-1">
-          Use the bar above to add your first habit or debuff!
-        </p>
+      <div className="rpg-card p-6 text-center space-y-4">
+        <div className="w-12 h-12 rounded-2xl bg-rpg-accent/15 border border-rpg-accent/30 flex items-center justify-center mx-auto">
+          <Swords className="w-6 h-6 text-rpg-accent" />
+        </div>
+        <div className="space-y-1">
+          <h3 className="font-semibold text-base">Your Quest Board is Empty</h3>
+          <p className="text-rpg-muted text-xs max-w-xs mx-auto">
+            Forge your first daily habit or slip-up to start earning XP and leveling up your character stats.
+          </p>
+        </div>
+        <div className="flex items-center justify-center gap-2.5 pt-1">
+          {onForgeQuest && (
+            <button
+              type="button"
+              onClick={onForgeQuest}
+              className="rpg-btn-primary text-xs px-4 py-2.5 flex items-center gap-1.5"
+            >
+              <Plus className="w-4 h-4" />
+              <span>Forge First Quest</span>
+            </button>
+          )}
+          {onOpenTutorial && (
+            <button
+              type="button"
+              onClick={onOpenTutorial}
+              className="rpg-btn-ghost text-xs px-3.5 py-2.5 flex items-center gap-1.5"
+            >
+              <HelpCircle className="w-4 h-4 text-rpg-sky" />
+              <span>How It Works</span>
+            </button>
+          )}
+        </div>
       </div>
     );
   }
 
   return (
     <div className="rpg-card overflow-hidden">
-      <div className="px-5 py-4 border-b border-rpg-border">
+      <div className="px-5 py-4 border-b border-rpg-border bg-rpg-surface/40 space-y-2.5">
         <div className="flex items-center justify-between">
-          <h3 className="font-semibold">Today&apos;s Quests</h3>
-          <span className="text-xs text-rpg-muted">
-            {completedIds.size}/{habitTasks.length} done
+          <div className="flex items-center gap-2">
+            <Swords className="w-4 h-4 text-rpg-accent" />
+            <h3 className="font-semibold text-sm uppercase tracking-wider">
+              Active Quest Board
+            </h3>
+          </div>
+          <span className="text-xs font-mono font-semibold text-rpg-emerald">
+            {completedIds.size}/{habitTasks.length} Cleared
           </span>
         </div>
+
+        {habitTasks.length > 0 && (
+          <div className="h-1.5 rounded-full bg-rpg-bg border border-rpg-border/60 overflow-hidden">
+            <div
+              className="h-full rounded-full bg-gradient-to-r from-rpg-emerald to-emerald-400 transition-all duration-500"
+              style={{ width: `${questProgressPct}%` }}
+            />
+          </div>
+        )}
       </div>
 
       {habitTasks.length === 0 ? (
         <div className="px-5 py-6 text-center text-xs text-rpg-muted">
-          No active quests yet. Add one above!
+          No active quests yet. Forge one above!
         </div>
       ) : (
         <div className="divide-y divide-rpg-border">
@@ -198,17 +250,24 @@ export function DailyChecklist({ tasks, attributes }: DailyChecklistProps) {
                 onClick={() => handleToggle(task)}
                 disabled={isPending}
                 className={clsx(
-                  "w-full flex items-center gap-3 px-5 py-4 text-left transition-all duration-200",
-                  "active:bg-rpg-surface/50",
-                  isCompleted ? "opacity-60" : "hover:bg-rpg-surface/30"
+                  "relative w-full flex items-center gap-3 px-5 py-3.5 text-left transition-all duration-200",
+                  "active:scale-[0.99]",
+                  isCompleted
+                    ? "bg-rpg-emerald/5 opacity-70"
+                    : "hover:bg-rpg-surface/50"
                 )}
               >
+                <span
+                  className="absolute left-0 top-2 bottom-2 w-1 rounded-r-full"
+                  style={{ backgroundColor: attr?.color ?? "#7c3aed" }}
+                />
+
                 <div
                   className={clsx(
                     "w-6 h-6 rounded-lg border-2 flex-shrink-0 flex items-center justify-center transition-all",
                     isCompleted
-                      ? "border-rpg-emerald bg-rpg-emerald"
-                      : "border-rpg-border"
+                      ? "border-rpg-emerald bg-rpg-emerald shadow-sm shadow-rpg-emerald/40"
+                      : "border-rpg-border bg-rpg-bg/50"
                   )}
                 >
                   {isCompleted && <Check className="w-3.5 h-3.5 text-white" strokeWidth={3} />}
@@ -240,10 +299,10 @@ export function DailyChecklist({ tasks, attributes }: DailyChecklistProps) {
 
                 <div
                   className={clsx(
-                    "text-xs font-bold px-2 py-1 rounded-lg flex-shrink-0 text-right",
+                    "text-xs font-bold px-2.5 py-1 rounded-lg flex-shrink-0 text-right border",
                     isCompleted
-                      ? "bg-rpg-emerald/10 text-rpg-emerald"
-                      : "bg-rpg-accent/10 text-rpg-accent"
+                      ? "bg-rpg-emerald/15 border-rpg-emerald/30 text-rpg-emerald"
+                      : "bg-rpg-accent/15 border-rpg-accent/30 text-rpg-accent"
                   )}
                 >
                   <span>+{task.effectiveXp} XP</span>

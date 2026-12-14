@@ -45,6 +45,7 @@ import {
   signOAuthCookiePayload,
   verifyOAuthCookiePayload,
 } from "@/lib/google-oauth.utils";
+import { getCharacterRank } from "@/lib/game-ranks";
 
 // ─── LEVELING ENGINE TESTS ────────────────────────────────────────────────────
 
@@ -583,5 +584,27 @@ describe("google-oauth — PKCE, signed state cookie, and sanitizers", () => {
     expect(buildUsernameCandidate("admin", "admin@gmail.com")).toMatch(
       /^player_[0-9a-f]{4}$/
     );
+  });
+});
+
+describe("game-ranks — dynamic character title and class calculation", () => {
+  it("defaults to Novice Initiate at level 1 with zero attribute XP", () => {
+    const rank = getCharacterRank(1, [
+      { systemKey: "strength", totalXp: 0, levelResult: { level: 1 } },
+      { systemKey: "discipline", totalXp: 0, levelResult: { level: 1 } },
+    ]);
+    expect(rank.fullTitle).toBe("Novice Initiate");
+    expect(rank.crestEmoji).toBe("🌱");
+  });
+
+  it("derives tier and dominant class from overall level and top attribute XP", () => {
+    const rank = getCharacterRank(26, [
+      { systemKey: "strength", totalXp: 400, levelResult: { level: 4 } },
+      { systemKey: "discipline", totalXp: 950, levelResult: { level: 7 } },
+    ]);
+    expect(rank.tierTitle).toBe("Steadfast");
+    expect(rank.classTitle).toBe("Paladin");
+    expect(rank.fullTitle).toBe("Steadfast Paladin");
+    expect(rank.crestEmoji).toBe("🛡️");
   });
 });
