@@ -42,6 +42,7 @@ export default async function DashboardPage({ searchParams }: DashboardPageProps
         isRestDayToday={data.isRestDayToday}
         today={data.today}
         userName={data.user.username ?? data.user.email.split("@")[0]}
+        avatarUrl={data.user.avatarUrl ?? null}
         categorizationRules={data.categorizationRules}
         rulesVersion={data.rulesVersion}
         forceOpenTutorial={params.tutorial === "1"}

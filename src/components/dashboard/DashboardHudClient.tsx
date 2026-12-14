@@ -37,6 +37,7 @@ interface DashboardHudClientProps {
   isRestDayToday: boolean;
   today: string;
   userName: string;
+  avatarUrl: string | null;
   categorizationRules: UserCategorizationRule[];
   rulesVersion: string;
   forceOpenTutorial?: boolean;
@@ -57,6 +58,7 @@ export function DashboardHudClient({
   isRestDayToday,
   today,
   userName,
+  avatarUrl,
   categorizationRules,
   rulesVersion,
   forceOpenTutorial = false,
@@ -144,6 +146,7 @@ export function DashboardHudClient({
           isRestDayToday={isRestDayToday}
           today={today}
           userName={userName}
+          avatarUrl={avatarUrl}
         />
       </section>
 

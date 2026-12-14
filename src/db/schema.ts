@@ -37,6 +37,7 @@ export const users = pgTable(
     username: varchar("username", { length: 32 }),
     passwordHash: text("password_hash"),
     googleId: varchar("google_id", { length: 64 }),
+    avatarUrl: text("avatar_url"),
     timezone: varchar("timezone", { length: 64 }).notNull().default("Asia/Kolkata"),
     restShieldsPerWeek: integer("rest_shields_per_week").notNull().default(1),
     emailVerifiedAt: timestamp("email_verified_at", { withTimezone: true }),

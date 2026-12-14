@@ -45,6 +45,7 @@ export default async function SettingsPage() {
         <SettingsView
           email={user.email}
           username={user.username ?? null}
+          avatarUrl={user.avatarUrl ?? null}
           timezone={user.timezone}
           restShieldsPerWeek={user.restShieldsPerWeek}
           attributes={allAttrs}

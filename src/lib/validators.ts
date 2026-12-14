@@ -64,6 +64,20 @@ export const UpdateUsernameSchema = z.object({
   username: UsernameSchema,
 });
 
+export const MAX_AVATAR_DATA_URL_LENGTH = 150_000;
+
+export const AvatarDataUrlSchema = z
+  .string()
+  .max(MAX_AVATAR_DATA_URL_LENGTH, "Profile photo must be under 110 KB")
+  .regex(
+    /^data:image\/(png|jpeg|jpg|webp|gif);base64,[A-Za-z0-9+/=]+$/i,
+    "Invalid image format. Use PNG, JPEG, WebP, or GIF."
+  );
+
+export const UpdateAvatarSchema = z.object({
+  avatarUrl: AvatarDataUrlSchema.nullable(),
+});
+
 // ─── ATTRIBUTES ───────────────────────────────────────────────────────────────
 
 export const CreateAttributeSchema = z.object({

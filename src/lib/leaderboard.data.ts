@@ -44,6 +44,7 @@ export async function getLeaderboardData(
         id: users.id,
         username: users.username,
         email: users.email,
+        avatarUrl: users.avatarUrl,
         timezone: users.timezone,
         totalXp: totalXpExpr.as("total_xp"),
         rank: sql<number>`ROW_NUMBER() OVER (ORDER BY COALESCE(SUM(${taskLogs.xpAwarded}), 0) DESC, ${users.createdAt} ASC, ${users.id} ASC)`
@@ -59,6 +60,7 @@ export async function getLeaderboardData(
         users.id,
         users.username,
         users.email,
+        users.avatarUrl,
         users.timezone,
         users.createdAt
       )
@@ -137,6 +139,7 @@ export async function getLeaderboardData(
     id: string;
     username: string | null;
     email: string;
+    avatarUrl: string | null;
     timezone: string;
     totalXp: number;
     rank: number;
@@ -152,6 +155,7 @@ export async function getLeaderboardData(
       userId: row.id,
       username: row.username,
       email: row.email,
+      avatarUrl: row.avatarUrl,
       totalXP: Number(row.totalXp ?? 0),
       streaks,
       currentUserId: currentUser.id,
@@ -167,6 +171,7 @@ export async function getLeaderboardData(
           id: currentUser.id,
           username: currentUser.username,
           email: currentUser.email,
+          avatarUrl: currentUser.avatarUrl ?? null,
           timezone: currentUser.timezone,
           totalXp: 0,
           rank: totalUsers + 1,

@@ -13,6 +13,7 @@ export interface LeaderboardEntry {
   rank: number;
   userId: string;
   username: string;
+  avatarUrl: string | null;
   level: number;
   totalXP: number;
   currentStreak: number;
@@ -128,6 +129,7 @@ export function buildLeaderboardEntry(params: {
   userId: string;
   username: string | null;
   email: string;
+  avatarUrl?: string | null;
   totalXP: number;
   streaks: StreakResult;
   currentUserId: string;
@@ -138,6 +140,7 @@ export function buildLeaderboardEntry(params: {
     rank: params.rank,
     userId: params.userId,
     username: resolveLeaderboardDisplayName(params.username, params.email),
+    avatarUrl: params.avatarUrl ?? null,
     level,
     totalXP: params.totalXP,
     currentStreak: params.streaks.currentStreak,

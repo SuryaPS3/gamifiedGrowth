@@ -15,6 +15,8 @@ import type { AttributeWithLevel } from "@/lib/dashboard.data";
 import type { LevelResult } from "@/lib/leveling.engine";
 import { getCharacterRank } from "@/lib/game-ranks";
 import { activateRestShieldAction } from "@/actions/rest.actions";
+import { PlayerAvatar } from "@/components/ui/PlayerAvatar";
+import { AvatarUploadControl } from "@/components/settings/AvatarUploadControl";
 import {
   Shield,
   Flame,
@@ -24,6 +26,7 @@ import {
   Sparkles,
   BarChart3,
   Compass,
+  Camera,
 } from "lucide-react";
 import { clsx } from "clsx";
 
@@ -50,6 +53,7 @@ interface PlayerCardProps {
   isRestDayToday: boolean;
   today: string;
   userName: string;
+  avatarUrl: string | null;
 }
 
 const ATTRIBUTE_ICONS: Record<string, string> = {
@@ -77,9 +81,11 @@ export function PlayerCard({
   isRestDayToday,
   today,
   userName,
+  avatarUrl,
 }: PlayerCardProps) {
   const router = useRouter();
   const [showShieldModal, setShowShieldModal] = useState(false);
+  const [showAvatarDrawer, setShowAvatarDrawer] = useState(false);
   const [reason, setReason] = useState<"sick" | "travel" | "other">("sick");
   const [statView, setStatView] = useState<"radar" | "bars">("radar");
   const [isPending, startTransition] = useTransition();
@@ -111,12 +117,24 @@ export function PlayerCard({
     <div className="rpg-hud-panel rpg-hud-grid p-5 space-y-4">
       <div className="flex items-center justify-between gap-3">
         <div className="flex items-center gap-3 min-w-0">
-          <div
-            className="w-12 h-12 rounded-2xl bg-rpg-bg/90 border-2 flex items-center justify-center text-2xl shrink-0 shadow-inner"
-            style={{ borderColor: rankInfo.accentColor }}
+          <button
+            type="button"
+            onClick={() => setShowAvatarDrawer((v) => !v)}
+            title="Upload or change profile photo"
+            className="relative group shrink-0"
           >
-            <span>{rankInfo.crestEmoji}</span>
-          </div>
+            <PlayerAvatar
+              avatarUrl={avatarUrl}
+              name={userName}
+              fallbackEmoji={rankInfo.crestEmoji}
+              size="md"
+              accentColor={rankInfo.accentColor}
+              className="shadow-inner group-hover:brightness-110 transition-all"
+            />
+            <span className="absolute -bottom-1 -right-1 w-5 h-5 rounded-full bg-rpg-card border border-rpg-border text-rpg-muted group-hover:text-rpg-accent flex items-center justify-center">
+              <Camera className="w-2.5 h-2.5" />
+            </span>
+          </button>
           <div className="min-w-0">
             <div className="flex items-center gap-2 flex-wrap">
               <h2 className="text-lg font-bold truncate">{userName}</h2>
@@ -142,6 +160,30 @@ export function PlayerCard({
           </p>
         </div>
       </div>
+
+      {showAvatarDrawer && (
+        <div className="bg-rpg-surface border border-rpg-accent/40 rounded-xl p-4 space-y-3">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <Camera className="w-4 h-4 text-rpg-accent" />
+              <p className="text-sm font-semibold">Profile Photo</p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setShowAvatarDrawer(false)}
+              className="text-rpg-muted hover:text-rpg-text"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+          <AvatarUploadControl
+            currentAvatarUrl={avatarUrl}
+            displayName={userName}
+            fallbackEmoji={rankInfo.crestEmoji}
+            onSaved={() => setShowAvatarDrawer(false)}
+          />
+        </div>
+      )}
 
       <div className="bg-rpg-bg/60 border border-rpg-border/80 rounded-xl p-3 space-y-2">
         <div className="flex items-center justify-between text-xs">
