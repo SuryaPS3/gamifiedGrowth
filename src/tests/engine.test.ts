@@ -29,6 +29,7 @@ import {
   UsernameSchema,
   RegisterSchema,
   LoginSchema,
+  UpdateAvatarSchema,
 } from "@/lib/validators";
 import {
   buildLeaderboardEntry,
@@ -514,6 +515,7 @@ describe("leaderboard.engine — streaks, pagination, and entries", () => {
       userId: "u-2",
       username: "Surya_RPG",
       email: "surya@gmail.com",
+      avatarUrl: "data:image/webp;base64,AAAA",
       totalXP: 450,
       streaks: { currentStreak: 3, longestStreak: 7 },
       currentUserId: "u-2",
@@ -523,6 +525,7 @@ describe("leaderboard.engine — streaks, pagination, and entries", () => {
       rank: 2,
       userId: "u-2",
       username: "Surya_RPG",
+      avatarUrl: "data:image/webp;base64,AAAA",
       level: 4,
       totalXP: 450,
       currentStreak: 3,
@@ -606,5 +609,36 @@ describe("game-ranks — dynamic character title and class calculation", () => {
     expect(rank.classTitle).toBe("Paladin");
     expect(rank.fullTitle).toBe("Steadfast Paladin");
     expect(rank.crestEmoji).toBe("🛡️");
+  });
+});
+
+describe("validators — profile avatar upload", () => {
+  it("accepts valid raster data URLs and null removal", () => {
+    expect(
+      UpdateAvatarSchema.safeParse({
+        avatarUrl: "data:image/webp;base64,UklGRh4AAABXRUJQVlA4",
+      }).success
+    ).toBe(true);
+    expect(
+      UpdateAvatarSchema.safeParse({ avatarUrl: null }).success
+    ).toBe(true);
+  });
+
+  it("rejects SVG payloads, remote URLs, and oversized strings", () => {
+    expect(
+      UpdateAvatarSchema.safeParse({
+        avatarUrl: "data:image/svg+xml;base64,PHN2Zz4=",
+      }).success
+    ).toBe(false);
+    expect(
+      UpdateAvatarSchema.safeParse({
+        avatarUrl: "https://example.com/pic.png",
+      }).success
+    ).toBe(false);
+    expect(
+      UpdateAvatarSchema.safeParse({
+        avatarUrl: `data:image/png;base64,${"A".repeat(160_000)}`,
+      }).success
+    ).toBe(false);
   });
 });

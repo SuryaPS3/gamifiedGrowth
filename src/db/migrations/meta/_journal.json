@@ -36,6 +36,13 @@
       "when": 1796993854002,
       "tag": "0004_burly_khan",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1797257233330,
+      "tag": "0005_nifty_corsair",
+      "breakpoints": true
     }
   ]
 }

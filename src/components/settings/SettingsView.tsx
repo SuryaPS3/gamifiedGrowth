@@ -12,6 +12,7 @@ import {
 import { updateTimezoneAction } from "@/actions/rest.actions";
 import { logoutAction, updateUsernameAction } from "@/actions/auth.actions";
 import { UsernameInput, type UsernameStatus } from "@/components/ui/UsernameInput";
+import { AvatarUploadControl } from "@/components/settings/AvatarUploadControl";
 import type {
   Attribute,
   Specialization,
@@ -29,12 +30,14 @@ import {
   Download,
   UserCheck,
   HelpCircle,
+  Camera,
 } from "lucide-react";
 import { clsx } from "clsx";
 
 interface SettingsViewProps {
   email: string;
   username: string | null;
+  avatarUrl: string | null;
   timezone: string;
   restShieldsPerWeek: number;
   attributes: Attribute[];
@@ -55,6 +58,7 @@ const COMMON_TIMEZONES = [
 export function SettingsView({
   email,
   username,
+  avatarUrl,
   timezone,
   restShieldsPerWeek,
   attributes,
@@ -204,6 +208,23 @@ export function SettingsView({
         >
           Open Guide
         </Link>
+      </div>
+
+      {/* Profile Photo (Desktop/Device Upload) */}
+      <div id="profile-photo" className="rpg-card p-5 space-y-3">
+        <div className="flex items-center gap-2">
+          <Camera className="w-4 h-4 text-rpg-accent" />
+          <div>
+            <h2 className="font-semibold text-sm">Profile Photo</h2>
+            <p className="text-xs text-rpg-muted">
+              Upload a photo from your computer or phone. Displayed across your Character HUD and Global Leaderboard.
+            </p>
+          </div>
+        </div>
+        <AvatarUploadControl
+          currentAvatarUrl={avatarUrl}
+          displayName={username ?? email.split("@")[0]}
+        />
       </div>
 
       {/* Custom Username */}

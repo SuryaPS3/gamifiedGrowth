@@ -12,6 +12,7 @@ import {
   Zap,
 } from "lucide-react";
 import { clsx } from "clsx";
+import { PlayerAvatar } from "@/components/ui/PlayerAvatar";
 import type { LeaderboardData, LeaderboardEntry } from "@/lib/leaderboard.engine";
 
 interface LeaderboardViewProps {
@@ -161,6 +162,12 @@ export function LeaderboardView({ initialData }: LeaderboardViewProps) {
             >
               #{currentUser.rank}
             </span>
+            <PlayerAvatar
+              avatarUrl={currentUser.avatarUrl}
+              name={currentUser.username}
+              size="sm"
+              accentColor="#7c3aed"
+            />
             <div className="min-w-0">
               <p className="text-sm font-bold truncate">{currentUser.username}</p>
               <p className="text-[11px] text-rpg-muted flex items-center gap-1">
@@ -231,21 +238,29 @@ export function LeaderboardView({ initialData }: LeaderboardViewProps) {
                   </span>
                 </div>
 
-                <div className="min-w-0">
-                  <div className="flex items-center gap-1.5">
-                    <span className="text-sm font-semibold truncate">
-                      {entry.username}
-                    </span>
-                    {entry.isCurrentUser && (
-                      <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-rpg-accent/20 text-rpg-accent border border-rpg-accent/40 shrink-0">
-                        You
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <PlayerAvatar
+                    avatarUrl={entry.avatarUrl}
+                    name={entry.username}
+                    size="sm"
+                    accentColor={entry.isCurrentUser ? "#7c3aed" : undefined}
+                  />
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-1.5">
+                      <span className="text-sm font-semibold truncate">
+                        {entry.username}
                       </span>
-                    )}
-                  </div>
-                  <div className="text-[11px] text-rpg-muted flex items-center gap-1.5 mt-0.5">
-                    <span className="text-rpg-text/90 font-medium">
-                      Lv. {entry.level}
-                    </span>
+                      {entry.isCurrentUser && (
+                        <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-rpg-accent/20 text-rpg-accent border border-rpg-accent/40 shrink-0">
+                          You
+                        </span>
+                      )}
+                    </div>
+                    <div className="text-[11px] text-rpg-muted flex items-center gap-1.5 mt-0.5">
+                      <span className="text-rpg-text/90 font-medium">
+                        Lv. {entry.level}
+                      </span>
+                    </div>
                   </div>
                 </div>
 

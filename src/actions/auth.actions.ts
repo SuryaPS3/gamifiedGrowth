@@ -23,6 +23,7 @@ import {
   RegisterSchema,
   LoginSchema,
   UpdateUsernameSchema,
+  UpdateAvatarSchema,
   type RegisterInput,
   type LoginInput,
 } from "@/lib/validators";
@@ -221,6 +222,7 @@ export async function updateUsernameAction(input: unknown): Promise<ActionResult
 
     revalidatePath("/dashboard");
     revalidatePath("/settings");
+    revalidatePath("/leaderboard");
     return { success: true };
   } catch (err) {
     if (isPgUniqueViolation(err)) {
@@ -231,6 +233,29 @@ export async function updateUsernameAction(input: unknown): Promise<ActionResult
     }
     console.error("[updateUsernameAction]", err);
     return { success: false, error: "Failed to update username." };
+  }
+}
+
+export async function updateAvatarAction(input: unknown): Promise<ActionResult> {
+  const user = await requireUser();
+  const parsed = UpdateAvatarSchema.safeParse(input);
+  if (!parsed.success) {
+    return { success: false, error: parsed.error.errors[0].message };
+  }
+
+  try {
+    await db
+      .update(users)
+      .set({ avatarUrl: parsed.data.avatarUrl })
+      .where(eq(users.id, user.id));
+
+    revalidatePath("/dashboard");
+    revalidatePath("/settings");
+    revalidatePath("/leaderboard");
+    return { success: true };
+  } catch (err) {
+    console.error("[updateAvatarAction]", err);
+    return { success: false, error: "Failed to update profile photo." };
   }
 }
 
