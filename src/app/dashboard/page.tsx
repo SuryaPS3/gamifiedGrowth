@@ -1,56 +1,51 @@
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/session";
 import { getDashboardData } from "@/lib/dashboard.data";
-import { PlayerCard } from "@/components/dashboard/PlayerCard";
-import { DailyChecklist } from "@/components/dashboard/DailyChecklist";
-import { QuickAddBar } from "@/components/dashboard/QuickAddBar";
+import { DashboardHudClient } from "@/components/dashboard/DashboardHudClient";
 import { BottomNav } from "@/components/ui/BottomNav";
 
-export default async function DashboardPage() {
+interface DashboardPageProps {
+  searchParams: Promise<{ tutorial?: string }>;
+}
+
+export default async function DashboardPage({ searchParams }: DashboardPageProps) {
   const user = await getCurrentUser();
   if (!user) redirect("/login");
 
+  const params = await searchParams;
   const data = await getDashboardData(user);
   const totalUnlockedBadges = data.allBadges.filter((b) => b.isUnlocked).length;
+  const nextMilestone = data.allBadges.find((b) => !b.isUnlocked) ?? null;
 
   return (
     <main className="min-h-dvh bg-rpg-bg pb-24 max-w-lg mx-auto">
-      {/* Top: Player Card */}
-      <section className="px-4 pt-6 pb-4">
-        <PlayerCard
-          overallLevel={data.overallLevel}
-          overallXp={data.overallXp}
-          attributes={data.attributes}
-          recentBadges={data.recentBadges}
-          totalUnlockedBadges={totalUnlockedBadges}
-          consistency7Day={data.consistency7Day}
-          restShieldsUsed={data.restShieldsUsedThisWeek}
-          restShieldsMax={data.restShieldsMax}
-          isRestDayToday={data.isRestDayToday}
-          today={data.today}
-          userName={data.user.username ?? data.user.email.split("@")[0]}
-        />
-      </section>
-
-      {/* Quick Add Bar */}
-      <section className="px-4 py-2">
-        <QuickAddBar
-          attributes={data.attributes}
-          categorizationRules={data.categorizationRules}
-          rulesVersion={data.rulesVersion}
-        />
-      </section>
-
-      {/* Today's Checklist */}
-      <section className="px-4 py-2">
-        <DailyChecklist
-          tasks={data.todaysTasks}
-          attributes={data.attributes}
-          today={data.today}
-        />
-      </section>
-
-      {/* Bottom navigation */}
+      <DashboardHudClient
+        overallLevel={data.overallLevel}
+        overallXp={data.overallXp}
+        todayXp={data.todayXp}
+        attributes={data.attributes}
+        todaysTasks={data.todaysTasks}
+        recentBadges={data.recentBadges}
+        nextMilestoneBadge={
+          nextMilestone
+            ? {
+                name: nextMilestone.name,
+                icon: nextMilestone.icon,
+                triggerLevel: nextMilestone.triggerLevel,
+              }
+            : null
+        }
+        totalUnlockedBadges={totalUnlockedBadges}
+        consistency7Day={data.consistency7Day}
+        restShieldsUsed={data.restShieldsUsedThisWeek}
+        restShieldsMax={data.restShieldsMax}
+        isRestDayToday={data.isRestDayToday}
+        today={data.today}
+        userName={data.user.username ?? data.user.email.split("@")[0]}
+        categorizationRules={data.categorizationRules}
+        rulesVersion={data.rulesVersion}
+        forceOpenTutorial={params.tutorial === "1"}
+      />
       <BottomNav />
     </main>
   );

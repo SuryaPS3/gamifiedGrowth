@@ -10,7 +10,7 @@
  * - Allows manual XP override + Reset to Auto
  */
 
-import { useState, useTransition, useCallback, useRef, useMemo } from "react";
+import { useState, useTransition, useCallback, useRef, useMemo, useEffect } from "react";
 import { toast } from "sonner";
 import { classifyTask } from "@/lib/categorizer";
 import {
@@ -20,7 +20,7 @@ import {
 import { createTaskAction } from "@/actions/tasks.actions";
 import type { AttributeWithLevel } from "@/lib/dashboard.data";
 import type { UserCategorizationRule } from "@/db/schema";
-import { Plus, X, Zap, AlertTriangle, Clock, Shield } from "lucide-react";
+import { Plus, X, Zap, AlertTriangle, Clock, Shield, Sparkles } from "lucide-react";
 import { clsx } from "clsx";
 import { useRouter } from "next/navigation";
 
@@ -28,6 +28,7 @@ interface QuickAddBarProps {
   attributes: AttributeWithLevel[];
   categorizationRules: UserCategorizationRule[];
   rulesVersion: string;
+  openSignal?: number;
 }
 
 const ATTR_ICONS: Record<string, string> = {
@@ -37,9 +38,26 @@ const ATTR_ICONS: Record<string, string> = {
 
 const DURATION_PRESETS = [10, 15, 30, 45, 60, 90];
 
-export function QuickAddBar({ attributes, categorizationRules }: QuickAddBarProps) {
+const QUEST_TEMPLATES = [
+  "30m Deep Work",
+  "45m Gym Workout",
+  "15m Meditation",
+  "Zero Doomscrolling",
+];
+
+export function QuickAddBar({
+  attributes,
+  categorizationRules,
+  openSignal = 0,
+}: QuickAddBarProps) {
   const router = useRouter();
   const [isOpen, setIsOpen] = useState(false);
+
+  useEffect(() => {
+    if (openSignal > 0) {
+      setIsOpen(true);
+    }
+  }, [openSignal]);
   const [title, setTitle] = useState("");
   const [durationMin, setDurationMin] = useState<number | null>(null);
   const [xpValue, setXpValue] = useState(20);
@@ -228,18 +246,34 @@ export function QuickAddBar({ attributes, categorizationRules }: QuickAddBarProp
       {!isOpen ? (
         <button
           onClick={() => setIsOpen(true)}
-          className="w-full flex items-center gap-3 px-5 py-4 text-rpg-muted
-                     hover:text-rpg-text transition-colors"
+          className="w-full flex items-center justify-between gap-3 px-5 py-3.5 text-left
+                     hover:bg-rpg-surface/50 transition-colors group"
         >
-          <div className="w-6 h-6 rounded-lg bg-rpg-accent/20 flex items-center justify-center">
-            <Plus className="w-4 h-4 text-rpg-accent" />
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-8 h-8 rounded-xl bg-rpg-accent/20 border border-rpg-accent/40 flex items-center justify-center group-hover:scale-105 transition-transform">
+              <Plus className="w-4 h-4 text-rpg-accent" />
+            </div>
+            <div>
+              <span className="text-sm font-semibold text-rpg-text block">
+                Forge New Quest
+              </span>
+              <span className="text-[11px] text-rpg-muted block">
+                Add a habit or slip-up debuff
+              </span>
+            </div>
           </div>
-          <span className="text-sm">Add new quest or slip-up...</span>
+          <span className="text-[10px] font-semibold uppercase tracking-wider px-2 py-1 rounded-lg bg-rpg-surface border border-rpg-border text-rpg-gold flex items-center gap-1 shrink-0">
+            <Sparkles className="w-3 h-3" />
+            Auto-XP
+          </span>
         </button>
       ) : (
         <form onSubmit={handleSubmit} className="p-5 space-y-4">
           <div className="flex items-center justify-between">
-            <h3 className="font-semibold text-sm">New Quest</h3>
+            <div className="flex items-center gap-2">
+              <Sparkles className="w-4 h-4 text-rpg-accent" />
+              <h3 className="font-semibold text-sm">Quest Forge</h3>
+            </div>
             <button
               type="button"
               onClick={() => setIsOpen(false)}
@@ -248,6 +282,24 @@ export function QuickAddBar({ attributes, categorizationRules }: QuickAddBarProp
               <X className="w-4 h-4" />
             </button>
           </div>
+
+          {!title && (
+            <div className="space-y-1.5">
+              <p className="text-[11px] text-rpg-muted">Quick-fill templates:</p>
+              <div className="flex flex-wrap gap-1.5">
+                {QUEST_TEMPLATES.map((template) => (
+                  <button
+                    key={template}
+                    type="button"
+                    onClick={() => handleTitleChange(template)}
+                    className="text-[11px] px-2.5 py-1 rounded-lg bg-rpg-surface border border-rpg-border hover:border-rpg-accent text-rpg-text/90 transition-colors"
+                  >
+                    + {template}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
 
           <input
             autoFocus

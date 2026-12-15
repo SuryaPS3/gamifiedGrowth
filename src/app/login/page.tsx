@@ -1,14 +1,33 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { loginAction } from "@/actions/auth.actions";
+import { GoogleSignInButton } from "@/components/auth/GoogleSignInButton";
 import { Zap } from "lucide-react";
+
+const OAUTH_ERROR_MESSAGES: Record<string, string> = {
+  oauth_unconfigured:
+    "Google Sign-In is not configured yet. Add GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET to enable it.",
+  oauth_cancelled: "Google Sign-In was cancelled.",
+  oauth_state: "Google Sign-In session expired. Please try again.",
+  oauth_unverified: "Your Google account email must be verified to sign in.",
+  oauth_conflict: "This email is already linked to a different Google account.",
+  oauth_rate_limit: "Too many sign-in attempts. Please wait a few minutes.",
+  oauth_failed: "Google Sign-In failed. Please try again.",
+};
 
 export default function LoginPage() {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    const code = new URLSearchParams(window.location.search).get("error");
+    if (code && OAUTH_ERROR_MESSAGES[code]) {
+      setError(OAUTH_ERROR_MESSAGES[code]);
+    }
+  }, []);
 
   async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -86,6 +105,17 @@ export default function LoginPage() {
               {isPending ? "Logging in..." : "Log in"}
             </button>
           </form>
+
+          <div className="relative my-5">
+            <div className="absolute inset-0 flex items-center">
+              <div className="w-full border-t border-rpg-border" />
+            </div>
+            <div className="relative flex justify-center text-xs uppercase">
+              <span className="bg-rpg-card px-2.5 text-rpg-muted">or</span>
+            </div>
+          </div>
+
+          <GoogleSignInButton disabled={isPending} />
 
           <p className="text-center text-rpg-muted text-sm mt-4">
             New here?{" "}

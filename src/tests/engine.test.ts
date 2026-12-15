@@ -36,6 +36,16 @@ import {
   normalizeLeaderboardPagination,
   resolveLeaderboardDisplayName,
 } from "@/lib/leaderboard.engine";
+import {
+  buildUsernameCandidate,
+  constantTimeEquals,
+  generatePkcePair,
+  sanitizeNextPath,
+  sanitizeTimezone,
+  signOAuthCookiePayload,
+  verifyOAuthCookiePayload,
+} from "@/lib/google-oauth.utils";
+import { getCharacterRank } from "@/lib/game-ranks";
 
 // ─── LEVELING ENGINE TESTS ────────────────────────────────────────────────────
 
@@ -519,5 +529,82 @@ describe("leaderboard.engine — streaks, pagination, and entries", () => {
       longestStreak: 7,
       isCurrentUser: true,
     });
+  });
+});
+
+describe("google-oauth — PKCE, signed state cookie, and sanitizers", () => {
+  it("generates distinct PKCE verifiers and deterministic S256 challenges", () => {
+    const first = generatePkcePair();
+    const second = generatePkcePair();
+    expect(first.state).not.toBe(second.state);
+    expect(first.codeVerifier).not.toBe(second.codeVerifier);
+    expect(first.codeChallenge).toMatch(/^[A-Za-z0-9_-]{43}$/);
+  });
+
+  it("signs and verifies OAuth state cookies, rejecting tampered or expired tokens", () => {
+    const now = 1_700_000_000_000;
+    const signed = signOAuthCookiePayload(
+      {
+        state: "state-abc",
+        codeVerifier: "verifier-xyz",
+        timezone: "Asia/Kolkata",
+        nextPath: "/leaderboard",
+      },
+      now
+    );
+
+    const verified = verifyOAuthCookiePayload(signed, now + 1000);
+    expect(verified).toEqual({
+      state: "state-abc",
+      codeVerifier: "verifier-xyz",
+      timezone: "Asia/Kolkata",
+      nextPath: "/leaderboard",
+      expiresAt: now + 10 * 60 * 1000,
+    });
+
+    const tampered = `${signed}x`;
+    expect(verifyOAuthCookiePayload(tampered, now + 1000)).toBeNull();
+    expect(verifyOAuthCookiePayload(signed, now + 11 * 60 * 1000)).toBeNull();
+    expect(constantTimeEquals("state-abc", "state-abc")).toBe(true);
+    expect(constantTimeEquals("state-abc", "state-def")).toBe(false);
+  });
+
+  it("sanitizes redirect paths, timezones, and Google username candidates", () => {
+    expect(sanitizeNextPath("/dashboard")).toBe("/dashboard");
+    expect(sanitizeNextPath("/leaderboard?page=2")).toBe("/leaderboard?page=2");
+    expect(sanitizeNextPath("https://evil.com")).toBe("/dashboard");
+    expect(sanitizeNextPath("//evil.com")).toBe("/dashboard");
+
+    expect(sanitizeTimezone("America/New_York")).toBe("America/New_York");
+    expect(sanitizeTimezone("Not/A_Zone")).toBe("Asia/Kolkata");
+
+    expect(buildUsernameCandidate("Surya Pratap!", "surya@gmail.com")).toBe(
+      "Surya_Pratap"
+    );
+    expect(buildUsernameCandidate("admin", "admin@gmail.com")).toMatch(
+      /^player_[0-9a-f]{4}$/
+    );
+  });
+});
+
+describe("game-ranks — dynamic character title and class calculation", () => {
+  it("defaults to Novice Initiate at level 1 with zero attribute XP", () => {
+    const rank = getCharacterRank(1, [
+      { systemKey: "strength", totalXp: 0, levelResult: { level: 1 } },
+      { systemKey: "discipline", totalXp: 0, levelResult: { level: 1 } },
+    ]);
+    expect(rank.fullTitle).toBe("Novice Initiate");
+    expect(rank.crestEmoji).toBe("🌱");
+  });
+
+  it("derives tier and dominant class from overall level and top attribute XP", () => {
+    const rank = getCharacterRank(26, [
+      { systemKey: "strength", totalXp: 400, levelResult: { level: 4 } },
+      { systemKey: "discipline", totalXp: 950, levelResult: { level: 7 } },
+    ]);
+    expect(rank.tierTitle).toBe("Steadfast");
+    expect(rank.classTitle).toBe("Paladin");
+    expect(rank.fullTitle).toBe("Steadfast Paladin");
+    expect(rank.crestEmoji).toBe("🛡️");
   });
 });

@@ -17,6 +17,7 @@ const PUBLIC_PATHS = [
   "/register",
   "/api/health",
   "/api/auth/check-username",
+  "/api/auth/google",
 ];
 const SESSION_COOKIE = "rpg_session";
 

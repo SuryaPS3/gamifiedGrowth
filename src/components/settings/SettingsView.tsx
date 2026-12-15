@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import {
@@ -27,6 +28,7 @@ import {
   Shield,
   Download,
   UserCheck,
+  HelpCircle,
 } from "lucide-react";
 import { clsx } from "clsx";
 
@@ -183,6 +185,25 @@ export function SettingsView({
             <span>Log out</span>
           </button>
         </form>
+      </div>
+
+      {/* Interactive Tutorial / Game Guide */}
+      <div className="rpg-card p-5 flex items-center justify-between gap-3">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <HelpCircle className="w-4 h-4 text-rpg-sky shrink-0" />
+          <div className="min-w-0">
+            <h2 className="font-semibold text-sm">Adventurer Guide</h2>
+            <p className="text-xs text-rpg-muted truncate">
+              Replay the interactive walkthrough for XP, quests &amp; shields.
+            </p>
+          </div>
+        </div>
+        <Link
+          href="/dashboard?tutorial=1"
+          className="rpg-btn-ghost px-3 py-1.5 text-xs border-rpg-sky/40 text-rpg-sky hover:text-sky-300 shrink-0"
+        >
+          Open Guide
+        </Link>
       </div>
 
       {/* Custom Username */}

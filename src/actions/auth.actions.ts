@@ -14,10 +14,11 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import bcrypt from "bcryptjs";
 import { dbWs, db } from "@/db/client";
-import { users, attributes, specializations } from "@/db/schema";
+import { users } from "@/db/schema";
 import { and, eq, ne, sql } from "drizzle-orm";
 import { createSession, destroySession, requireUser } from "@/lib/session";
 import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
+import { seedStarterDataForUser } from "@/lib/starter-seed";
 import {
   RegisterSchema,
   LoginSchema,
@@ -25,7 +26,6 @@ import {
   type RegisterInput,
   type LoginInput,
 } from "@/lib/validators";
-import { STARTER_ATTRIBUTES, STARTER_SPECIALIZATIONS } from "@/db/starter-data";
 
 type ActionResult = { success: true } | { success: false; error: string };
 
@@ -90,33 +90,7 @@ export async function registerAction(input: RegisterInput): Promise<ActionResult
         .values({ email, username, passwordHash, timezone })
         .returning({ id: users.id });
 
-      // Insert 8 starter attributes
-      const insertedAttrs = await tx
-        .insert(attributes)
-        .values(
-          STARTER_ATTRIBUTES.map((attr) => ({
-            userId: newUser.id,
-            ...attr,
-          }))
-        )
-        .returning({ id: attributes.id, systemKey: attributes.systemKey });
-
-      // Build a map: systemKey → DB id
-      const attrMap = new Map(insertedAttrs.map((a) => [a.systemKey, a.id]));
-
-      // Insert starter specializations
-      const specValues = Object.entries(STARTER_SPECIALIZATIONS).flatMap(
-        ([attrSystemKey, specs]) =>
-          specs.map((spec) => ({
-            userId: newUser.id,
-            attributeId: attrMap.get(attrSystemKey)!,
-            ...spec,
-          }))
-      );
-
-      if (specValues.length > 0) {
-        await tx.insert(specializations).values(specValues);
-      }
+      await seedStarterDataForUser(tx, newUser.id);
 
       return newUser.id;
     });
@@ -192,6 +166,13 @@ export async function loginAction(input: LoginInput): Promise<ActionResult> {
       "$2b$12$KIXgp.g7c9qFrmFNcVxXUeR1KO.Yqz0aDkI3pNf4a3M9A0kSUBXya";
     const hashToCompare = result[0]?.passwordHash ?? dummyHash;
     const isValid = await bcrypt.compare(password, hashToCompare);
+
+    if (result[0] && !result[0].passwordHash) {
+      return {
+        success: false,
+        error: "This account uses Google Sign-In. Click 'Continue with Google' below.",
+      };
+    }
 
     if (!result[0] || !isValid) {
       return { success: false, error: "Invalid email/username or password." };

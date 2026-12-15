@@ -32,6 +32,9 @@
 
   body {
     background-color: var(--rpg-bg);
+    background-image:
+      radial-gradient(circle at 50% -15%, rgba(124, 58, 237, 0.16), transparent 55%),
+      radial-gradient(circle at 90% 15%, rgba(245, 158, 11, 0.08), transparent 40%);
     min-height: 100dvh;
     overscroll-behavior: none;
   }
@@ -51,21 +54,32 @@
 
 @layer components {
   .rpg-card {
-    @apply bg-rpg-card border border-rpg-border rounded-2xl;
+    @apply bg-rpg-card/95 border border-rpg-border rounded-2xl shadow-lg shadow-black/30;
+  }
+
+  .rpg-hud-panel {
+    @apply relative bg-gradient-to-b from-[#1f2330] to-rpg-card border border-rpg-border/90 rounded-2xl shadow-xl shadow-black/40 overflow-hidden;
+  }
+
+  .rpg-hud-grid {
+    background-image:
+      linear-gradient(rgba(124, 58, 237, 0.06) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(124, 58, 237, 0.06) 1px, transparent 1px);
+    background-size: 24px 24px;
   }
 
   .rpg-btn-primary {
-    @apply bg-rpg-accent hover:bg-violet-500 text-white font-semibold
-           rounded-xl px-6 py-3 transition-all duration-200 active:scale-95;
+    @apply bg-gradient-to-r from-rpg-accent to-violet-500 hover:brightness-110 text-white font-semibold
+           rounded-xl px-6 py-3 transition-all duration-200 active:scale-95 shadow-md shadow-rpg-accent/25;
   }
 
   .rpg-btn-ghost {
     @apply border border-rpg-border hover:border-rpg-accent text-rpg-muted hover:text-rpg-text
-           rounded-xl px-4 py-2 transition-all duration-200 text-sm;
+           rounded-xl px-4 py-2 transition-all duration-200 text-sm bg-rpg-surface/60;
   }
 
   .xp-bar {
-    @apply h-2 rounded-full bg-rpg-border overflow-hidden;
+    @apply h-2.5 rounded-full bg-rpg-bg/90 border border-rpg-border/80 overflow-hidden;
   }
 
   .xp-bar-fill {

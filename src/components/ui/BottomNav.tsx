@@ -17,8 +17,8 @@ export function BottomNav() {
   const pathname = usePathname();
 
   return (
-    <nav className="fixed bottom-0 left-0 right-0 max-w-lg mx-auto tab-bar-safe">
-      <div className="bg-rpg-card border-t border-rpg-border flex items-center justify-around px-2 pt-3 pb-4">
+    <nav className="fixed bottom-0 left-0 right-0 max-w-lg mx-auto tab-bar-safe z-30">
+      <div className="bg-rpg-card/95 backdrop-blur-md border-t border-rpg-border flex items-center justify-around px-2 pt-2.5 pb-3.5 shadow-2xl shadow-black/60">
         {NAV_ITEMS.map(({ href, icon: Icon, label }) => {
           const isActive = pathname === href || pathname.startsWith(href + "/");
           return (
@@ -26,12 +26,14 @@ export function BottomNav() {
               key={href}
               href={href}
               className={clsx(
-                "flex flex-col items-center gap-1 px-2.5 py-1 rounded-xl transition-all",
-                isActive ? "text-rpg-accent" : "text-rpg-muted hover:text-rpg-text"
+                "flex flex-col items-center gap-1 px-3 py-1.5 rounded-xl transition-all",
+                isActive
+                  ? "text-rpg-accent bg-rpg-accent/15 border border-rpg-accent/30"
+                  : "text-rpg-muted hover:text-rpg-text border border-transparent"
               )}
             >
-              <Icon className="w-5 h-5" />
-              <span className="text-xs font-medium">{label}</span>
+              <Icon className="w-4 h-4" />
+              <span className="text-[11px] font-medium">{label}</span>
             </Link>
           );
         })}

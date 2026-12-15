@@ -53,6 +53,7 @@ export interface DashboardData {
   isRestDayToday: boolean;
   overallLevel: ReturnType<typeof calculateLevel>;
   overallXp: number;
+  todayXp: number;
   attributes: AttributeWithLevel[];
   todaysTasks: DashboardTask[];
   recentBadges: Array<{ badge: typeof badges.$inferSelect; awardedAt: Date }>;
@@ -223,10 +224,14 @@ export async function getDashboardData(user: User): Promise<DashboardData> {
     completionCountsRaw.map((r) => [r.taskId, Number(r.total ?? 0)])
   );
 
+  let todayXp = 0;
   for (const log of currentPeriodLogs) {
     logsByTaskAndPeriod.set(`${log.taskId}:${log.periodKey}`, log);
-    if (log.logDate === today && log.xpBase < 0) {
-      todayDebuffCounts.set(log.taskId, (todayDebuffCounts.get(log.taskId) ?? 0) + 1);
+    if (log.logDate === today) {
+      todayXp += log.xpAwarded;
+      if (log.xpBase < 0) {
+        todayDebuffCounts.set(log.taskId, (todayDebuffCounts.get(log.taskId) ?? 0) + 1);
+      }
     }
   }
 
@@ -299,6 +304,7 @@ export async function getDashboardData(user: User): Promise<DashboardData> {
     isRestDayToday: restDateSet.has(today),
     overallLevel,
     overallXp,
+    todayXp,
     attributes: attributesWithLevels,
     todaysTasks,
     recentBadges,
