@@ -15,7 +15,8 @@ import { toast } from "sonner";
 import { classifyTask } from "@/lib/categorizer";
 import {
   extractDurationMinutes,
-  calculateRecommendedXp,
+  getAllowedXpBounds,
+  clampManualXp,
 } from "@/lib/xp.engine";
 import { createTaskAction } from "@/actions/tasks.actions";
 import type { AttributeWithLevel } from "@/lib/dashboard.data";
@@ -84,6 +85,21 @@ export function QuickAddBar({
   const selectedAttr = selectedAttrId ? attrById.get(selectedAttrId) ?? null : null;
   const isDisciplineSelected = selectedAttr?.systemKey === "discipline";
 
+  const xpBounds = useMemo(
+    () =>
+      getAllowedXpBounds({
+        durationMin,
+        systemAttrKey: selectedAttr?.systemKey ?? null,
+        isDebuff,
+      }),
+    [durationMin, selectedAttr, isDebuff]
+  );
+
+  const boundedXpValue = Math.max(
+    xpBounds.minXp,
+    Math.min(xpBounds.maxXp, xpValue)
+  );
+
   const recomputeAutoXp = useCallback(
     (
       nextDuration: number | null,
@@ -91,13 +107,17 @@ export function QuickAddBar({
       nextDebuff: boolean,
       forceAuto = false
     ) => {
-      if (isXpManual && !forceAuto) return;
-      const rec = calculateRecommendedXp({
+      const nextInput = {
         durationMin: nextDuration,
         systemAttrKey: nextAttrSystemKey,
         isDebuff: nextDebuff,
-      });
-      setXpValue(rec.xp);
+      };
+      if (isXpManual && !forceAuto) {
+        setXpValue((prev) => clampManualXp(prev, nextInput));
+        return;
+      }
+      const nextBounds = getAllowedXpBounds(nextInput);
+      setXpValue(nextBounds.recommendedXp);
       if (forceAuto) setIsXpManual(false);
     },
     [isXpManual]
@@ -212,7 +232,7 @@ export function QuickAddBar({
         title: title.trim(),
         attributeId: selectedAttrId,
         specializationId: selectedSpecId,
-        xpValue,
+        xpValue: boundedXpValue,
         durationMin,
         isDebuff,
         frequency,
@@ -553,7 +573,7 @@ export function QuickAddBar({
                 <span className="text-xs font-semibold">
                   {isXpManual ? "Custom XP:" : "Auto-XP:"}{" "}
                   <span className={isDebuff ? "text-rpg-rose" : "text-rpg-gold"}>
-                    {isDebuff ? `-${xpValue}` : `+${xpValue}`} XP
+                    {isDebuff ? `-${boundedXpValue}` : `+${boundedXpValue}`} XP
                   </span>
                 </span>
               </div>
@@ -587,19 +607,32 @@ export function QuickAddBar({
             <div className="flex items-center gap-2">
               <input
                 type="range"
-                min={5}
-                max={100}
+                min={xpBounds.minXp}
+                max={xpBounds.maxXp}
                 step={1}
-                value={xpValue}
+                value={boundedXpValue}
                 onChange={(e) => {
-                  setXpValue(Number(e.target.value));
+                  setXpValue(
+                    clampManualXp(Number(e.target.value), {
+                      durationMin,
+                      systemAttrKey: selectedAttr?.systemKey ?? null,
+                      isDebuff,
+                    })
+                  );
                   setIsXpManual(true);
                 }}
                 className="flex-1 accent-violet-500"
               />
               <span className="text-xs font-mono w-12 text-right text-rpg-muted">
-                {isDebuff ? `-${xpValue}` : `+${xpValue}`}
+                {isDebuff ? `-${boundedXpValue}` : `+${boundedXpValue}`}
               </span>
+            </div>
+
+            <div className="flex items-center justify-between text-[11px] text-rpg-muted">
+              <span>
+                Allowed: {xpBounds.minXp}–{xpBounds.maxXp} XP
+              </span>
+              <span>Max 1.1× Auto-XP ({xpBounds.recommendedXp})</span>
             </div>
           </div>
 

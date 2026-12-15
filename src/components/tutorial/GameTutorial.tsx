@@ -216,7 +216,7 @@ export function GameTutorial({
 
             <p className="text-[11px] text-rpg-muted leading-relaxed">
               Longer sessions award higher XP automatically, Discipline tasks earn{" "}
-              <span className="text-rpg-text font-medium">+35% bonus XP</span>, and you can always fine-tune with the slider.
+              <span className="text-rpg-text font-medium">+35% bonus XP</span>, and you can fine-tune up to <span className="text-rpg-text font-medium">1.1× Auto-XP</span> to keep ranks fair.
             </p>
           </div>
         )}

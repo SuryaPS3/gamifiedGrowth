@@ -24,6 +24,8 @@ import {
   calculateRecommendedXp,
   getRepetitionMultiplier,
   calculateEffectiveCompletionXp,
+  getAllowedXpBounds,
+  clampManualXp,
 } from "@/lib/xp.engine";
 import {
   UsernameSchema,
@@ -325,6 +327,28 @@ describe("xp.engine — duration scaling, discipline boost & repetition bonus", 
     expect(discipline.hasDisciplineBonus).toBe(true);
     expect(discipline.xp).toBeGreaterThan(normal.xp);
     expect(discipline.xp).toBe(Math.round(normal.xp * 1.35));
+  });
+
+  it("Manual XP override is capped at 1.1x of Auto-XP (max 100) to prevent level jumping", () => {
+    const baseline = getAllowedXpBounds({
+      durationMin: null,
+      systemAttrKey: "mind",
+      isDebuff: false,
+    });
+    expect(baseline).toEqual({
+      recommendedXp: 20,
+      minXp: 5,
+      maxXp: 22,
+    });
+    expect(
+      clampManualXp(100, { durationMin: null, systemAttrKey: "mind", isDebuff: false })
+    ).toBe(22);
+    expect(
+      clampManualXp(1, { durationMin: null, systemAttrKey: "mind", isDebuff: false })
+    ).toBe(5);
+    expect(
+      clampManualXp(18, { durationMin: null, systemAttrKey: "mind", isDebuff: false })
+    ).toBe(18);
   });
 
   it("Repeated tasks earn increasing XP up to 1.5x cap", () => {
