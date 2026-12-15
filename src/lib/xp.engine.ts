@@ -12,6 +12,8 @@
 
 export const DISCIPLINE_XP_MULTIPLIER = 1.35;
 export const DISCIPLINE_DEBUFF_MULTIPLIER = 1.25;
+export const MANUAL_XP_MAX_MULTIPLIER = 1.1;
+export const MIN_MANUAL_XP = 5;
 
 /**
  * Parse duration in minutes from a task title.
@@ -97,6 +99,45 @@ export function calculateRecommendedXp(
     durationMin,
     hasDisciplineBonus: isDiscipline,
   };
+}
+
+export interface AllowedXpBounds {
+  recommendedXp: number;
+  minXp: number;
+  maxXp: number;
+}
+
+/**
+ * Compute allowed manual XP slider/submission bounds from Auto-XP.
+ * Users can reduce XP down to MIN_MANUAL_XP (5) or boost up to 1.1x Auto-XP
+ * (capped at 100) to prevent leaderboard level jumping.
+ */
+export function getAllowedXpBounds(
+  input: XpRecommendationInput
+): AllowedXpBounds {
+  const { xp: recommendedXp } = calculateRecommendedXp(input);
+  const minXp = Math.min(MIN_MANUAL_XP, recommendedXp);
+  const maxXp = Math.min(
+    100,
+    Math.max(recommendedXp, Math.round(recommendedXp * MANUAL_XP_MAX_MULTIPLIER))
+  );
+
+  return {
+    recommendedXp,
+    minXp,
+    maxXp,
+  };
+}
+
+/** Clamp a requested XP value strictly inside [minXp, maxXp] */
+export function clampManualXp(
+  requestedXp: number,
+  input: XpRecommendationInput
+): number {
+  const { minXp, maxXp } = getAllowedXpBounds(input);
+  const rounded = Math.round(requestedXp);
+  if (!Number.isFinite(rounded)) return minXp;
+  return Math.max(minXp, Math.min(maxXp, rounded));
 }
 
 /**

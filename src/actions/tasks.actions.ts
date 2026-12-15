@@ -14,7 +14,7 @@ import { tasks, attributes, specializations, userCategorizationRules } from "@/d
 import { requireUser } from "@/lib/session";
 import { CreateTaskSchema, UpsertCategorizationRuleSchema } from "@/lib/validators";
 import { normalizeText } from "@/lib/categorizer";
-import { extractDurationMinutes } from "@/lib/xp.engine";
+import { clampManualXp, extractDurationMinutes } from "@/lib/xp.engine";
 import { and, eq } from "drizzle-orm";
 
 type ActionResult<T = void> =
@@ -43,7 +43,7 @@ export async function createTaskAction(input: unknown): Promise<ActionResult<{ t
 
   // Verify attribute is owned by this user and not archived
   const [attr] = await db
-    .select({ id: attributes.id })
+    .select({ id: attributes.id, systemKey: attributes.systemKey })
     .from(attributes)
     .where(and(eq(attributes.id, attributeId), eq(attributes.userId, user.id), eq(attributes.isArchived, false)))
     .limit(1);
@@ -72,9 +72,14 @@ export async function createTaskAction(input: unknown): Promise<ActionResult<{ t
     }
   }
 
-  // Store xp_value as negative for debuffs
-  const finalXpValue = isDebuff ? -Math.abs(xpValue) : Math.abs(xpValue);
+  // Enforce 1.1x Auto-XP cap on server (prevents tampering), and negate for debuffs
   const resolvedDuration = durationMin ?? extractDurationMinutes(title);
+  const boundedXp = clampManualXp(xpValue, {
+    durationMin: resolvedDuration,
+    systemAttrKey: attr.systemKey,
+    isDebuff,
+  });
+  const finalXpValue = isDebuff ? -boundedXp : boundedXp;
 
   const [newTask] = await db
     .insert(tasks)
