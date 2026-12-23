@@ -23,6 +23,7 @@ export default async function DashboardPage({ searchParams }: DashboardPageProps
         overallLevel={data.overallLevel}
         overallXp={data.overallXp}
         todayXp={data.todayXp}
+        disciplinedTaskCount={data.disciplinedTaskCount}
         attributes={data.attributes}
         todaysTasks={data.todaysTasks}
         recentBadges={data.recentBadges}

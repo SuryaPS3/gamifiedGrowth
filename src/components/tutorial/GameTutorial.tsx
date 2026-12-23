@@ -130,9 +130,9 @@ export function GameTutorial({
             </div>
 
             <p className="text-xs text-rpg-text/90 leading-relaxed">
-              Every real-life habit earns XP for your character across{" "}
-              <span className="text-rpg-accent font-semibold">8 RPG Attributes</span>{" "}
-              and climbs from <span className="font-semibold">Level 1 to 200</span>.
+              Every real-life habit earns XP across{" "}
+              <span className="text-rpg-accent font-semibold">7 Core Attributes</span>{" "}
+              from <span className="font-semibold">Level 1 to 200</span>. Repeat any daily quest consecutively without breaking its streak to earn the <span className="text-orange-300 font-semibold">🛡️ Discipline</span> feature!
             </p>
 
             <div className="grid grid-cols-4 gap-1.5 text-center text-[11px]">
@@ -144,7 +144,6 @@ export function GameTutorial({
                 ["🎸", "Creativity"],
                 ["🤝", "Social"],
                 ["💼", "Career"],
-                ["🛡️", "Discipline"],
               ].map(([icon, name]) => (
                 <div
                   key={name}
@@ -206,17 +205,11 @@ export function GameTutorial({
                     Time: {demoDuration}m
                   </span>
                 )}
-                {demoClass.systemAttrKey === "discipline" && (
-                  <span className="px-2 py-0.5 rounded bg-orange-500/15 text-orange-300 border border-orange-500/30">
-                    +35% Discipline Boost
-                  </span>
-                )}
               </div>
             </div>
 
             <p className="text-[11px] text-rpg-muted leading-relaxed">
-              Longer sessions award higher XP automatically, Discipline tasks earn{" "}
-              <span className="text-rpg-text font-medium">+35% bonus XP</span>, and you can fine-tune up to <span className="text-rpg-text font-medium">1.1× Auto-XP</span> to keep ranks fair.
+              Longer sessions award higher XP automatically, and you can fine-tune up to <span className="text-rpg-text font-medium">1.1× Auto-XP</span> to keep ranks fair.
             </p>
           </div>
         )}
@@ -236,6 +229,16 @@ export function GameTutorial({
             </div>
 
             <div className="space-y-2">
+              <div className="bg-rpg-surface border border-orange-500/30 rounded-xl p-3">
+                <p className="text-xs font-semibold text-orange-300 flex items-center gap-1.5">
+                  <Shield className="w-3.5 h-3.5" />
+                  Task Discipline Status (+35% XP)
+                </p>
+                <p className="text-[11px] text-rpg-muted mt-0.5">
+                  Repeat any daily quest 2+ days in a row without breaking its streak to unlock 🛡️ Discipline on that quest until its streak breaks.
+                </p>
+              </div>
+
               <div className="bg-rpg-surface border border-rpg-emerald/30 rounded-xl p-3 flex items-center justify-between">
                 <div>
                   <p className="text-xs font-semibold text-rpg-emerald flex items-center gap-1.5">
@@ -243,7 +246,7 @@ export function GameTutorial({
                     Repeat Momentum (up to 1.5× XP)
                   </p>
                   <p className="text-[11px] text-rpg-muted mt-0.5">
-                    The more times you complete a quest, the bigger its bonus multiplier grows.
+                    Total completions also stack a permanent repeat multiplier on top.
                   </p>
                 </div>
               </div>

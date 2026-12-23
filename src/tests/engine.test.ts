@@ -26,6 +26,8 @@ import {
   calculateEffectiveCompletionXp,
   getAllowedXpBounds,
   clampManualXp,
+  computeTaskDailyStreak,
+  isDisciplineStreakActive,
 } from "@/lib/xp.engine";
 import {
   UsernameSchema,
@@ -154,18 +156,19 @@ describe("classifyTask — lexicon matching", () => {
   it("Detects debuff: doomscrolling", () => {
     const r = classifyTask("doomscrolling 1 hour");
     expect(r.isDebuff).toBe(true);
-    expect(r.systemAttrKey).toBe("discipline");
+    expect(r.systemAttrKey).toBe("mind");
   });
 
   it("K4: negation flips debuff to positive", () => {
     const r = classifyTask("no junk food today");
     expect(r.isDebuff).toBe(false);
-    expect(r.systemAttrKey).toBe("discipline");
+    expect(r.systemAttrKey).toBe("endurance");
   });
 
-  it("K4: 'zero doomscrolling' is positive discipline", () => {
+  it("K4: 'zero doomscrolling' is positive habit under mind", () => {
     const r = classifyTask("zero doomscrolling");
     expect(r.isDebuff).toBe(false);
+    expect(r.systemAttrKey).toBe("mind");
   });
 
   it("Returns ambiguous for genuinely unclear input", () => {
@@ -229,7 +232,7 @@ describe("categorizer — longest match, fuzzy typos, keyword extraction", () =>
 
   it("Longest n-gram match wins over single keyword", () => {
     const r = classifyTask("no junk food tonight");
-    expect(r.systemAttrKey).toBe("discipline");
+    expect(r.systemAttrKey).toBe("endurance");
     expect(r.isDebuff).toBe(false);
   });
 
@@ -312,21 +315,28 @@ describe("xp.engine — duration scaling, discipline boost & repetition bonus", 
     expect(longTask.xp).toBeLessThanOrEqual(100);
   });
 
-  it("Discipline attribute receives higher XP value (+35%) than other attributes", () => {
-    const normal = calculateRecommendedXp({
-      durationMin: 30,
-      systemAttrKey: "strength",
-      isDebuff: false,
-    });
-    const discipline = calculateRecommendedXp({
-      durationMin: 30,
-      systemAttrKey: "discipline",
-      isDebuff: false,
-    });
+  it("Repeating a task everyday without breaking streak allots Discipline (+35% XP) until streak breaks", () => {
+    const streakDay1 = computeTaskDailyStreak(["2026-12-23"], [], "2026-12-23");
+    expect(streakDay1).toBe(1);
+    expect(isDisciplineStreakActive(streakDay1)).toBe(false);
 
-    expect(discipline.hasDisciplineBonus).toBe(true);
-    expect(discipline.xp).toBeGreaterThan(normal.xp);
-    expect(discipline.xp).toBe(Math.round(normal.xp * 1.35));
+    const streakDay2 = computeTaskDailyStreak(["2026-12-22", "2026-12-23"], [], "2026-12-23");
+    expect(streakDay2).toBe(2);
+    expect(isDisciplineStreakActive(streakDay2)).toBe(true);
+
+    const streakWithRest = computeTaskDailyStreak(["2026-12-21", "2026-12-23"], ["2026-12-22"], "2026-12-23");
+    expect(streakWithRest).toBe(2);
+    expect(isDisciplineStreakActive(streakWithRest)).toBe(true);
+
+    const brokenStreak = computeTaskDailyStreak(["2026-12-20", "2026-12-23"], [], "2026-12-23");
+    expect(brokenStreak).toBe(1);
+    expect(isDisciplineStreakActive(brokenStreak)).toBe(false);
+
+    const withoutDiscipline = calculateEffectiveCompletionXp(20, 1, false);
+    const withDiscipline = calculateEffectiveCompletionXp(20, 1, true);
+    expect(withDiscipline.hasDiscipline).toBe(true);
+    expect(withDiscipline.effectiveXp).toBeGreaterThan(withoutDiscipline.effectiveXp);
+    expect(withDiscipline.effectiveXp).toBe(Math.round(20 * 1.05 * 1.35));
   });
 
   it("Manual XP override is capped at 1.1x of Auto-XP (max 100) to prevent level jumping", () => {
@@ -618,7 +628,7 @@ describe("game-ranks — dynamic character title and class calculation", () => {
   it("defaults to Novice Initiate at level 1 with zero attribute XP", () => {
     const rank = getCharacterRank(1, [
       { systemKey: "strength", totalXp: 0, levelResult: { level: 1 } },
-      { systemKey: "discipline", totalXp: 0, levelResult: { level: 1 } },
+      { systemKey: "mind", totalXp: 0, levelResult: { level: 1 } },
     ]);
     expect(rank.fullTitle).toBe("Novice Initiate");
     expect(rank.crestEmoji).toBe("🌱");
@@ -627,11 +637,11 @@ describe("game-ranks — dynamic character title and class calculation", () => {
   it("derives tier and dominant class from overall level and top attribute XP", () => {
     const rank = getCharacterRank(26, [
       { systemKey: "strength", totalXp: 400, levelResult: { level: 4 } },
-      { systemKey: "discipline", totalXp: 950, levelResult: { level: 7 } },
+      { systemKey: "career", totalXp: 950, levelResult: { level: 7 } },
     ]);
     expect(rank.tierTitle).toBe("Steadfast");
-    expect(rank.classTitle).toBe("Paladin");
-    expect(rank.fullTitle).toBe("Steadfast Paladin");
+    expect(rank.classTitle).toBe("Artificer");
+    expect(rank.fullTitle).toBe("Steadfast Artificer");
     expect(rank.crestEmoji).toBe("🛡️");
   });
 });

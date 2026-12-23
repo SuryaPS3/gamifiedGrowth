@@ -12,7 +12,7 @@ import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { completeTaskAction, logDebuffAction } from "@/actions/logs.actions";
 import type { AttributeWithLevel, DashboardTask } from "@/lib/dashboard.data";
-import { Check, Minus, AlertTriangle, X, Swords, HelpCircle, Plus } from "lucide-react";
+import { Check, Minus, AlertTriangle, X, Swords, HelpCircle, Plus, Shield } from "lucide-react";
 import { clsx } from "clsx";
 
 interface DailyChecklistProps {
@@ -25,7 +25,7 @@ interface DailyChecklistProps {
 
 const ATTR_ICONS: Record<string, string> = {
   mind: "🧠", knowledge: "📚", strength: "💪", endurance: "🏃",
-  creativity: "🎸", social: "🤝", career: "💼", discipline: "🛡️",
+  creativity: "🎸", social: "🤝", career: "💼",
 };
 
 export function DailyChecklist({
@@ -100,7 +100,7 @@ export function DailyChecklist({
         const xp = result.xpAwarded ?? 0;
         const multText =
           result.repetitionMultiplier && result.repetitionMultiplier > 1
-            ? ` · ${result.repetitionMultiplier}× repeat bonus!`
+            ? ` · ${result.repetitionMultiplier}× bonus!`
             : "";
         if (result.wasClamped) {
           toast(`+${xp} XP (daily cap reached${multText})`, {
@@ -108,6 +108,13 @@ export function DailyChecklist({
           });
         } else {
           toast.success(`+${xp} XP${multText}`);
+        }
+
+        if (result.newlyDisciplined) {
+          toast(`🛡️ Discipline Unlocked on "${task.title}" (${result.taskStreak}d streak · +35% XP)!`, {
+            duration: 5000,
+            style: { background: "#1a1d26", border: "1px solid #f97316", color: "#fdba74" },
+          });
         }
 
         result.levelUps?.forEach((lu) => {
@@ -165,6 +172,7 @@ export function DailyChecklist({
 
   const habitTasks = tasks.filter((t) => !t.isDebuff);
   const debuffTasks = tasks.filter((t) => t.isDebuff);
+  const disciplinedCount = habitTasks.filter((t) => t.hasDiscipline).length;
   const questProgressPct =
     habitTasks.length > 0
       ? Math.round((completedIds.size / habitTasks.length) * 100)
@@ -217,6 +225,11 @@ export function DailyChecklist({
             <h3 className="font-semibold text-sm uppercase tracking-wider">
               Active Quest Board
             </h3>
+            {disciplinedCount > 0 && (
+              <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-orange-500/15 text-orange-300 border border-orange-500/30">
+                🛡️ {disciplinedCount}
+              </span>
+            )}
           </div>
           <span className="text-xs font-mono font-semibold text-rpg-emerald">
             {completedIds.size}/{habitTasks.length} Cleared
@@ -274,7 +287,7 @@ export function DailyChecklist({
                 </div>
 
                 <div className="flex-1 min-w-0">
-                  <div className="flex items-center gap-2">
+                  <div className="flex items-center gap-2 flex-wrap">
                     <p
                       className={clsx(
                         "font-medium text-sm truncate",
@@ -283,6 +296,18 @@ export function DailyChecklist({
                     >
                       {task.title}
                     </p>
+                    {task.hasDiscipline && (
+                      <span className="inline-flex items-center gap-1 text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-orange-500/15 text-orange-300 border border-orange-500/30 flex-shrink-0">
+                        <Shield className="w-2.5 h-2.5" />
+                        Discipline · {task.taskStreak}d
+                      </span>
+                    )}
+                    {!task.hasDiscipline && task.willUnlockDisciplineToday && (
+                      <span className="inline-flex items-center gap-1 text-[10px] font-medium px-1.5 py-0.5 rounded-full bg-rpg-sky/10 text-rpg-sky border border-rpg-sky/30 flex-shrink-0">
+                        <Shield className="w-2.5 h-2.5" />
+                        Today unlocks Discipline
+                      </span>
+                    )}
                     {task.frequency !== "daily" && (
                       <span className="text-[10px] uppercase px-1.5 py-0.5 rounded bg-rpg-surface border border-rpg-border text-rpg-muted flex-shrink-0">
                         {task.frequency === "weekly" ? "Weekly" : "Once"}
@@ -290,10 +315,11 @@ export function DailyChecklist({
                     )}
                   </div>
                   <p className="text-xs text-rpg-muted mt-0.5 truncate">
-                    {ATTR_ICONS[attr?.systemKey ?? ""] ?? "⚡"} {attr?.name ?? "?"}
+                    {ATTR_ICONS[attr?.systemKey ?? ""] ?? "⚡"} {attr?.name ?? "Quest"}
                     {spec ? ` · ${spec.name}` : ""}
                     {task.durationMin ? ` · ${task.durationMin}m` : ""}
-                    {task.completionCount > 0 ? ` · 🔥×${task.completionCount}` : ""}
+                    {task.taskStreak === 1 && !task.hasDiscipline ? " · 🔥 1d streak" : ""}
+                    {task.completionCount > 0 ? ` · ×${task.completionCount} done` : ""}
                   </p>
                 </div>
 

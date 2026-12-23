@@ -19,6 +19,7 @@ interface DashboardHudClientProps {
   overallLevel: LevelResult;
   overallXp: number;
   todayXp: number;
+  disciplinedTaskCount: number;
   attributes: AttributeWithLevel[];
   todaysTasks: DashboardTask[];
   recentBadges: Array<{
@@ -47,6 +48,7 @@ export function DashboardHudClient({
   overallLevel,
   overallXp,
   todayXp,
+  disciplinedTaskCount,
   attributes,
   todaysTasks,
   recentBadges,
@@ -136,6 +138,7 @@ export function DashboardHudClient({
           overallLevel={overallLevel}
           overallXp={overallXp}
           todayXp={todayXp}
+          disciplinedTaskCount={disciplinedTaskCount}
           attributes={attributes}
           recentBadges={recentBadges}
           nextMilestoneBadge={nextMilestoneBadge}

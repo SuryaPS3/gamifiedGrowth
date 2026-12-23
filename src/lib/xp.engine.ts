@@ -10,8 +10,10 @@
  * daily_xp_cap clamping still runs inside completeTaskAction.
  */
 
+import { addDaysToIsoDate, isValidIsoDate } from "@/lib/dates";
+
 export const DISCIPLINE_XP_MULTIPLIER = 1.35;
-export const DISCIPLINE_DEBUFF_MULTIPLIER = 1.25;
+export const DISCIPLINE_STREAK_MIN_DAYS = 2;
 export const MANUAL_XP_MAX_MULTIPLIER = 1.1;
 export const MIN_MANUAL_XP = 5;
 
@@ -73,31 +75,19 @@ export interface XpRecommendation {
 export function calculateRecommendedXp(
   input: XpRecommendationInput
 ): XpRecommendation {
-  const { durationMin, systemAttrKey, isDebuff } = input;
-  const isDiscipline = systemAttrKey === "discipline";
+  const { durationMin } = input;
 
   // Duration scaling: 5m -> 11 XP, 15m -> 17 XP, 30m -> 26 XP, 60m -> 44 XP, 90m -> 62 XP, 120m -> 80 XP
-  // Baseline without explicit duration = 20 XP (positive) or 20 XP penalty (debuff)
+  // Baseline without explicit duration = 20 XP
   const base =
-    durationMin !== null
-      ? 8 + Math.round(durationMin * 0.6)
-      : isDebuff
-      ? 20
-      : 20;
+    durationMin !== null ? 8 + Math.round(durationMin * 0.6) : 20;
 
-  const multiplier = isDiscipline
-    ? isDebuff
-      ? DISCIPLINE_DEBUFF_MULTIPLIER
-      : DISCIPLINE_XP_MULTIPLIER
-    : 1;
-
-  const scaled = Math.round(base * multiplier);
-  const xp = Math.max(5, Math.min(100, scaled));
+  const xp = Math.max(5, Math.min(100, base));
 
   return {
     xp,
     durationMin,
-    hasDisciplineBonus: isDiscipline,
+    hasDisciplineBonus: false,
   };
 }
 
@@ -155,12 +145,78 @@ export function getRepetitionMultiplier(priorCompletions: number): number {
   return 1.0;
 }
 
-/** Compute effective XP for a habit completion given base XP + prior completions */
+/**
+ * Compute consecutive unbroken daily streak for a specific task up to `today`.
+ * Rest Shield dates preserve streak continuity without incrementing count.
+ * Includes yesterday grace if `today` is not yet logged.
+ */
+export function computeTaskDailyStreak(
+  logDatesInput: Iterable<string>,
+  restDatesInput: Iterable<string>,
+  today: string
+): number {
+  if (!isValidIsoDate(today)) return 0;
+
+  const logSet = new Set<string>();
+  for (const d of logDatesInput) {
+    if (isValidIsoDate(d) && d <= today) {
+      logSet.add(d);
+    }
+  }
+  if (logSet.size === 0) return 0;
+
+  const restSet = new Set<string>();
+  for (const d of restDatesInput) {
+    if (isValidIsoDate(d) && d <= today) {
+      restSet.add(d);
+    }
+  }
+
+  let cursor = today;
+  if (!logSet.has(cursor) && !restSet.has(cursor)) {
+    cursor = addDaysToIsoDate(today, -1);
+  }
+
+  let streak = 0;
+  while (logSet.has(cursor) || restSet.has(cursor)) {
+    if (logSet.has(cursor)) {
+      streak += 1;
+    }
+    cursor = addDaysToIsoDate(cursor, -1);
+  }
+
+  return streak;
+}
+
+/** A task earns the Discipline feature once repeated >= 2 consecutive days without breaking streak */
+export function isDisciplineStreakActive(taskStreak: number): boolean {
+  return taskStreak >= DISCIPLINE_STREAK_MIN_DAYS;
+}
+
+/** Compute effective XP for a habit completion given base XP, prior completions, and Discipline streak */
 export function calculateEffectiveCompletionXp(
   baseXp: number,
-  priorCompletions: number
-): { effectiveXp: number; multiplier: number } {
-  const multiplier = getRepetitionMultiplier(priorCompletions);
-  const effectiveXp = Math.max(1, Math.min(100, Math.round(baseXp * multiplier)));
-  return { effectiveXp, multiplier };
+  priorCompletions: number,
+  hasDisciplineStreak = false
+): {
+  effectiveXp: number;
+  multiplier: number;
+  repetitionMultiplier: number;
+  disciplineMultiplier: number;
+  hasDiscipline: boolean;
+} {
+  const repetitionMultiplier = getRepetitionMultiplier(priorCompletions);
+  const disciplineMultiplier = hasDisciplineStreak ? DISCIPLINE_XP_MULTIPLIER : 1;
+  const multiplier = Number((repetitionMultiplier * disciplineMultiplier).toFixed(2));
+  const effectiveXp = Math.max(
+    1,
+    Math.min(100, Math.round(baseXp * repetitionMultiplier * disciplineMultiplier))
+  );
+  return {
+    effectiveXp,
+    multiplier,
+    repetitionMultiplier,
+    disciplineMultiplier,
+    hasDiscipline: hasDisciplineStreak,
+  };
 }

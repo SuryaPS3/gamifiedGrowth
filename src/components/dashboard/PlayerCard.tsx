@@ -40,6 +40,7 @@ interface PlayerCardProps {
   overallLevel: LevelResult;
   overallXp: number;
   todayXp: number;
+  disciplinedTaskCount: number;
   attributes: AttributeWithLevel[];
   recentBadges: Array<{
     badge: { name: string; icon: string; slug: string };
@@ -64,13 +65,13 @@ const ATTRIBUTE_ICONS: Record<string, string> = {
   creativity: "🎸",
   social: "🤝",
   career: "💼",
-  discipline: "🛡️",
 };
 
 export function PlayerCard({
   overallLevel,
   overallXp,
   todayXp,
+  disciplinedTaskCount,
   attributes,
   recentBadges,
   nextMilestoneBadge,
@@ -138,6 +139,11 @@ export function PlayerCard({
           <div className="min-w-0">
             <div className="flex items-center gap-2 flex-wrap">
               <h2 className="text-lg font-bold truncate">{userName}</h2>
+              {disciplinedTaskCount > 0 && (
+                <span className="text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded-full bg-orange-500/15 text-orange-300 border border-orange-500/30">
+                  🛡️ {disciplinedTaskCount} Disciplined
+                </span>
+              )}
               {isRestDayToday && (
                 <span className="text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded-full bg-rpg-sky/15 text-rpg-sky border border-rpg-sky/30">
                   Shield Active
@@ -437,7 +443,7 @@ export function PlayerCard({
           </div>
         ) : (
           <div className="grid grid-cols-1 gap-2">
-            {attributes.slice(0, 8).map((attr) => (
+            {attributes.slice(0, 7).map((attr) => (
               <div key={attr.id} className="flex items-center gap-2">
                 <span className="text-sm w-5">
                   {ATTRIBUTE_ICONS[attr.systemKey] ?? "⚡"}

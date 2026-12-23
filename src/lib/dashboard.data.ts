@@ -19,7 +19,11 @@ import {
   userCategorizationRules, restDays
 } from "@/db/schema";
 import { calculateLevel } from "@/lib/leveling.engine";
-import { calculateEffectiveCompletionXp } from "@/lib/xp.engine";
+import {
+  calculateEffectiveCompletionXp,
+  computeTaskDailyStreak,
+  isDisciplineStreakActive,
+} from "@/lib/xp.engine";
 import {
   getTodayInTimezone,
   getLastNDays,
@@ -42,7 +46,10 @@ export interface DashboardTask extends Task {
   todayLog?: TaskLog;
   todayCount: number; // used for repeatable debuffs
   completionCount: number; // total non-voided completions (repetition momentum)
-  effectiveXp: number; // XP including repetition bonus
+  taskStreak: number; // unbroken daily streak for this specific task
+  hasDiscipline: boolean; // allotted while this task's daily streak is active
+  willUnlockDisciplineToday: boolean;
+  effectiveXp: number; // XP including repetition + discipline bonus
   repetitionMultiplier: number;
 }
 
@@ -54,6 +61,7 @@ export interface DashboardData {
   overallLevel: ReturnType<typeof calculateLevel>;
   overallXp: number;
   todayXp: number;
+  disciplinedTaskCount: number;
   attributes: AttributeWithLevel[];
   todaysTasks: DashboardTask[];
   recentBadges: Array<{ badge: typeof badges.$inferSelect; awardedAt: Date }>;
@@ -89,6 +97,8 @@ export async function getDashboardData(user: User): Promise<DashboardData> {
     restDaysThisIsoWeek,
     restDaysLast7,
     completionCountsRaw,
+    taskLogDatesRaw,
+    allRestDatesRaw,
   ] = await Promise.all([
     // All active attributes for this user
     db.select().from(attributes)
@@ -195,6 +205,22 @@ export async function getDashboardData(user: User): Promise<DashboardData> {
         )
       )
       .groupBy(taskLogs.taskId),
+
+    // Distinct completion dates per task (for consecutive-day Discipline streak)
+    db.selectDistinct({ taskId: taskLogs.taskId, logDate: taskLogs.logDate })
+      .from(taskLogs)
+      .where(
+        and(
+          eq(taskLogs.userId, user.id),
+          isNull(taskLogs.voidedAt),
+          gt(taskLogs.xpBase, 0)
+        )
+      ),
+
+    // All user Rest Shield dates (preserve task streak continuity)
+    db.select({ restDate: restDays.restDate })
+      .from(restDays)
+      .where(eq(restDays.userId, user.id)),
   ]);
 
   // ── Compute overall XP & level ───────────────────────────────────────────
@@ -205,17 +231,19 @@ export async function getDashboardData(user: User): Promise<DashboardData> {
   const xpByAttrMap = new Map(xpByAttribute.map((r) => [r.attributeId, Number(r.total ?? 0)]));
   const xpBySpecMap = new Map(xpBySpecialization.map((r) => [r.specializationId, Number(r.total ?? 0)]));
 
-  const attributesWithLevels: AttributeWithLevel[] = allAttributes.map((attr) => {
-    const totalXp = xpByAttrMap.get(attr.id) ?? 0;
-    const levelResult = calculateLevel(totalXp, "attribute");
-    const specs = allSpecializations
-      .filter((s) => s.attributeId === attr.id)
-      .map((spec) => {
-        const specXp = xpBySpecMap.get(spec.id) ?? 0;
-        return { ...spec, totalXp: specXp, levelResult: calculateLevel(specXp, "specialization") };
-      });
-    return { ...attr, totalXp, levelResult, specializations: specs };
-  });
+  const attributesWithLevels: AttributeWithLevel[] = allAttributes
+    .filter((attr) => attr.systemKey !== "discipline")
+    .map((attr) => {
+      const totalXp = xpByAttrMap.get(attr.id) ?? 0;
+      const levelResult = calculateLevel(totalXp, "attribute");
+      const specs = allSpecializations
+        .filter((s) => s.attributeId === attr.id)
+        .map((spec) => {
+          const specXp = xpBySpecMap.get(spec.id) ?? 0;
+          return { ...spec, totalXp: specXp, levelResult: calculateLevel(specXp, "specialization") };
+        });
+      return { ...attr, totalXp, levelResult, specializations: specs };
+    });
 
   // ── Build task list with current-period completion status ────────────────
   const logsByTaskAndPeriod = new Map<string, TaskLog>();
@@ -223,6 +251,13 @@ export async function getDashboardData(user: User): Promise<DashboardData> {
   const completionCountMap = new Map(
     completionCountsRaw.map((r) => [r.taskId, Number(r.total ?? 0)])
   );
+  const taskDatesMap = new Map<string, string[]>();
+  for (const row of taskLogDatesRaw) {
+    const existing = taskDatesMap.get(row.taskId);
+    if (existing) existing.push(row.logDate);
+    else taskDatesMap.set(row.taskId, [row.logDate]);
+  }
+  const allRestDates = allRestDatesRaw.map((r) => r.restDate);
 
   let todayXp = 0;
   for (const log of currentPeriodLogs) {
@@ -252,9 +287,33 @@ export async function getDashboardData(user: User): Promise<DashboardData> {
       const priorForNext = isCompleted
         ? Math.max(0, totalCompletions - 1)
         : totalCompletions;
+      const taskDates = taskDatesMap.get(t.id) ?? [];
+      const currentTaskStreak =
+        !t.isDebuff && t.frequency === "daily"
+          ? computeTaskDailyStreak(taskDates, allRestDates, today)
+          : 0;
+      const hasDiscipline =
+        !t.isDebuff &&
+        t.frequency === "daily" &&
+        isDisciplineStreakActive(currentTaskStreak);
+      const projectedTodayStreak =
+        !t.isDebuff && t.frequency === "daily" && !isCompleted
+          ? computeTaskDailyStreak([...taskDates, today], allRestDates, today)
+          : currentTaskStreak;
+      const projectedHasDiscipline =
+        !t.isDebuff &&
+        t.frequency === "daily" &&
+        isDisciplineStreakActive(projectedTodayStreak);
+      const willUnlockDisciplineToday =
+        !isCompleted && !hasDiscipline && projectedHasDiscipline;
+
       const { effectiveXp, multiplier } = t.isDebuff
         ? { effectiveXp: t.xpValue, multiplier: 1 }
-        : calculateEffectiveCompletionXp(t.xpValue, priorForNext);
+        : calculateEffectiveCompletionXp(
+            t.xpValue,
+            priorForNext,
+            isCompleted ? hasDiscipline : projectedHasDiscipline
+          );
 
       return {
         ...t,
@@ -262,10 +321,15 @@ export async function getDashboardData(user: User): Promise<DashboardData> {
         todayLog: periodLog,
         todayCount: todayDebuffCounts.get(t.id) ?? 0,
         completionCount: totalCompletions,
+        taskStreak: currentTaskStreak,
+        hasDiscipline,
+        willUnlockDisciplineToday,
         effectiveXp: periodLog ? periodLog.xpAwarded : effectiveXp,
         repetitionMultiplier: multiplier,
       };
     });
+
+  const disciplinedTaskCount = todaysTasks.filter((t) => t.hasDiscipline).length;
 
   // ── 7-Day Consistency % ──────────────────────────────────────────────────
   // Scheduled tasks per day = active daily positive habits
@@ -305,6 +369,7 @@ export async function getDashboardData(user: User): Promise<DashboardData> {
     overallLevel,
     overallXp,
     todayXp,
+    disciplinedTaskCount,
     attributes: attributesWithLevels,
     todaysTasks,
     recentBadges,
