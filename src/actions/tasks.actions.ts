@@ -10,12 +10,13 @@
 
 import { revalidatePath } from "next/cache";
 import { db } from "@/db/client";
-import { tasks, attributes, specializations, userCategorizationRules } from "@/db/schema";
+import { tasks, taskLogs, attributes, specializations, userCategorizationRules } from "@/db/schema";
 import { requireUser } from "@/lib/session";
 import { CreateTaskSchema, UpsertCategorizationRuleSchema } from "@/lib/validators";
 import { normalizeText } from "@/lib/categorizer";
 import { clampManualXp, extractDurationMinutes } from "@/lib/xp.engine";
-import { and, eq } from "drizzle-orm";
+import { and, count, eq } from "drizzle-orm";
+import { z } from "zod";
 
 type ActionResult<T = void> =
   | { success: true; data: T }
@@ -127,17 +128,59 @@ export async function createTaskAction(input: unknown): Promise<ActionResult<{ t
   return { success: true, data: { taskId: newTask.id } };
 }
 
-/** Archive a task (never hard-delete — protects XP history via ON DELETE RESTRICT) */
-export async function archiveTaskAction(taskId: string): Promise<ActionResult> {
+/**
+ * Delete a task without allowing modification:
+ * - Hard-deletes the row when it has 0 task_logs
+ * - Soft-archives when historical logs exist (ON DELETE RESTRICT preserves XP & history)
+ */
+export async function deleteTaskAction(
+  taskId: string
+): Promise<ActionResult<{ preservedHistory: boolean }>> {
   const user = await requireUser();
 
-  await db
-    .update(tasks)
-    .set({ archivedAt: new Date() })
-    .where(and(eq(tasks.id, taskId), eq(tasks.userId, user.id)));
+  const parsedId = z.string().uuid().safeParse(taskId);
+  if (!parsedId.success) {
+    return { success: false, error: "Invalid task ID." };
+  }
+
+  const [existingTask] = await db
+    .select({ id: tasks.id })
+    .from(tasks)
+    .where(and(eq(tasks.id, parsedId.data), eq(tasks.userId, user.id)))
+    .limit(1);
+
+  if (!existingTask) {
+    return { success: false, error: "Task not found." };
+  }
+
+  const [logCountRow] = await db
+    .select({ total: count() })
+    .from(taskLogs)
+    .where(and(eq(taskLogs.taskId, parsedId.data), eq(taskLogs.userId, user.id)));
+
+  const hasHistory = Number(logCountRow?.total ?? 0) > 0;
+
+  if (hasHistory) {
+    await db
+      .update(tasks)
+      .set({ archivedAt: new Date() })
+      .where(and(eq(tasks.id, parsedId.data), eq(tasks.userId, user.id)));
+  } else {
+    await db
+      .delete(tasks)
+      .where(and(eq(tasks.id, parsedId.data), eq(tasks.userId, user.id)));
+  }
 
   revalidatePath("/dashboard");
   revalidatePath("/settings");
+  revalidatePath("/history");
+  return { success: true, data: { preservedHistory: hasHistory } };
+}
+
+/** Archive helper preserved for backward compatibility */
+export async function archiveTaskAction(taskId: string): Promise<ActionResult> {
+  const res = await deleteTaskAction(taskId);
+  if (!res.success) return res;
   return { success: true, data: undefined };
 }
 

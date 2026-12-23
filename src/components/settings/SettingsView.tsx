@@ -7,7 +7,7 @@ import { toast } from "sonner";
 import {
   upsertCategorizationRuleAction,
   deleteCategorizationRuleAction,
-  archiveTaskAction,
+  deleteTaskAction,
 } from "@/actions/tasks.actions";
 import { updateTimezoneAction } from "@/actions/rest.actions";
 import { logoutAction, updateUsernameAction } from "@/actions/auth.actions";
@@ -22,7 +22,6 @@ import type {
 import {
   Sparkles,
   Trash2,
-  Archive,
   LogOut,
   Plus,
   Globe,
@@ -78,7 +77,8 @@ export function SettingsView({
   // Timezone form state
   const [tz, setTz] = useState(timezone);
 
-  // Username form state
+  // Custom username state
+  const [confirmDeleteTaskId, setConfirmDeleteTaskId] = useState<string | null>(null);
   const [customUsername, setCustomUsername] = useState(username ?? "");
   const [usernameStatus, setUsernameStatus] = useState<UsernameStatus>("idle");
 
@@ -123,14 +123,19 @@ export function SettingsView({
     });
   }
 
-  function handleArchiveTask(task: Task) {
+  function handleDeleteTask(task: Task) {
     startTransition(async () => {
-      const res = await archiveTaskAction(task.id);
+      const res = await deleteTaskAction(task.id);
       if (res.success) {
-        toast.success(`Archived "${task.title}" (XP history preserved)`);
+        setConfirmDeleteTaskId(null);
+        toast.success(
+          res.data.preservedHistory
+            ? `Deleted "${task.title}" (past XP & history kept)`
+            : `Deleted "${task.title}"`
+        );
         router.refresh();
       } else {
-        toast.error(res.error ?? "Could not archive task.");
+        toast.error(res.error ?? "Could not delete task.");
       }
     });
   }
@@ -444,12 +449,12 @@ export function SettingsView({
         )}
       </div>
 
-      {/* Active Quests Manager (Archive only — zero data loss) */}
+      {/* Active Quests Manager (Delete only — tasks cannot be modified) */}
       <div className="rpg-card p-5 space-y-3">
         <div>
           <h2 className="font-semibold text-sm">Active Quests &amp; Debuffs</h2>
           <p className="text-xs text-rpg-muted">
-            Archiving hides a quest from your checklist while keeping all earned XP intact.
+            Quests cannot be modified once created to keep XP fair. You can delete tasks while preserving past earned XP.
           </p>
         </div>
 
@@ -461,6 +466,7 @@ export function SettingsView({
           <div className="divide-y divide-rpg-border">
             {tasks.map((t) => {
               const attr = attrMap.get(t.attributeId);
+              const isConfirming = confirmDeleteTaskId === t.id;
               return (
                 <div
                   key={t.id}
@@ -476,20 +482,41 @@ export function SettingsView({
                       {t.title}
                     </p>
                     <p className="text-xs text-rpg-muted">
-                      {attr?.name ?? "?"} · {t.frequency} ·{" "}
+                      {attr?.name ?? "Quest"} · {t.frequency} ·{" "}
                       {t.xpValue > 0 ? `+${t.xpValue}` : t.xpValue} XP
                     </p>
                   </div>
-                  <button
-                    type="button"
-                    disabled={isPending}
-                    onClick={() => handleArchiveTask(t)}
-                    className="rpg-btn-ghost flex items-center gap-1 px-2.5 py-1.5 text-xs"
-                    title="Archive quest"
-                  >
-                    <Archive className="w-3.5 h-3.5" />
-                    <span>Archive</span>
-                  </button>
+                  {isConfirming ? (
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        disabled={isPending}
+                        onClick={() => setConfirmDeleteTaskId(null)}
+                        className="rpg-btn-ghost px-2 py-1 text-xs"
+                      >
+                        Cancel
+                      </button>
+                      <button
+                        type="button"
+                        disabled={isPending}
+                        onClick={() => handleDeleteTask(t)}
+                        className="bg-rpg-rose hover:bg-rose-500 text-white font-semibold px-2.5 py-1 rounded-lg text-xs transition-colors disabled:opacity-50"
+                      >
+                        Confirm
+                      </button>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      disabled={isPending}
+                      onClick={() => setConfirmDeleteTaskId(t.id)}
+                      className="rpg-btn-ghost flex items-center gap-1 px-2.5 py-1.5 text-xs hover:text-rpg-rose hover:border-rpg-rose"
+                      title="Delete task"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                      <span>Delete</span>
+                    </button>
+                  )}
                 </div>
               );
             })}
