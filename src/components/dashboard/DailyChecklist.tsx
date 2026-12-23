@@ -11,8 +11,9 @@ import { useState, useTransition, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { completeTaskAction, logDebuffAction } from "@/actions/logs.actions";
+import { deleteTaskAction } from "@/actions/tasks.actions";
 import type { AttributeWithLevel, DashboardTask } from "@/lib/dashboard.data";
-import { Check, Minus, AlertTriangle, X, Swords, HelpCircle, Plus, Shield } from "lucide-react";
+import { Check, Minus, AlertTriangle, X, Swords, HelpCircle, Plus, Shield, Trash2 } from "lucide-react";
 import { clsx } from "clsx";
 
 interface DailyChecklistProps {
@@ -46,6 +47,7 @@ export function DailyChecklist({
     return map;
   });
   const [activeDebuff, setActiveDebuff] = useState<DashboardTask | null>(null);
+  const [taskToDelete, setTaskToDelete] = useState<DashboardTask | null>(null);
   const [isPending, startTransition] = useTransition();
 
   useEffect(() => {
@@ -170,6 +172,24 @@ export function DailyChecklist({
     });
   }
 
+  function handleDeleteTask(task: DashboardTask) {
+    startTransition(async () => {
+      const result = await deleteTaskAction(task.id);
+      if (!result.success) {
+        toast.error(result.error ?? "Could not delete task.");
+        return;
+      }
+
+      setTaskToDelete(null);
+      toast.success(
+        result.data.preservedHistory
+          ? `Deleted "${task.title}" (past XP & history kept)`
+          : `Deleted "${task.title}"`
+      );
+      router.refresh();
+    });
+  }
+
   const habitTasks = tasks.filter((t) => !t.isDebuff);
   const debuffTasks = tasks.filter((t) => t.isDebuff);
   const disciplinedCount = habitTasks.filter((t) => t.hasDiscipline).length;
@@ -258,15 +278,12 @@ export function DailyChecklist({
             const spec = task.specializationId ? specMap.get(task.specializationId) : undefined;
 
             return (
-              <button
+              <div
                 key={task.id}
-                onClick={() => handleToggle(task)}
-                disabled={isPending}
                 className={clsx(
-                  "relative w-full flex items-center gap-3 px-5 py-3.5 text-left transition-all duration-200",
-                  "active:scale-[0.99]",
+                  "relative flex items-center transition-all duration-200",
                   isCompleted
-                    ? "bg-rpg-emerald/5 opacity-70"
+                    ? "bg-rpg-emerald/5 opacity-75"
                     : "hover:bg-rpg-surface/50"
                 )}
               >
@@ -275,70 +292,88 @@ export function DailyChecklist({
                   style={{ backgroundColor: attr?.color ?? "#7c3aed" }}
                 />
 
-                <div
-                  className={clsx(
-                    "w-6 h-6 rounded-lg border-2 flex-shrink-0 flex items-center justify-center transition-all",
-                    isCompleted
-                      ? "border-rpg-emerald bg-rpg-emerald shadow-sm shadow-rpg-emerald/40"
-                      : "border-rpg-border bg-rpg-bg/50"
-                  )}
+                <button
+                  type="button"
+                  onClick={() => handleToggle(task)}
+                  disabled={isPending}
+                  className="flex-1 min-w-0 flex items-center gap-3 pl-5 pr-2 py-3.5 text-left active:scale-[0.99]"
                 >
-                  {isCompleted && <Check className="w-3.5 h-3.5 text-white" strokeWidth={3} />}
-                </div>
+                  <div
+                    className={clsx(
+                      "w-6 h-6 rounded-lg border-2 flex-shrink-0 flex items-center justify-center transition-all",
+                      isCompleted
+                        ? "border-rpg-emerald bg-rpg-emerald shadow-sm shadow-rpg-emerald/40"
+                        : "border-rpg-border bg-rpg-bg/50"
+                    )}
+                  >
+                    {isCompleted && <Check className="w-3.5 h-3.5 text-white" strokeWidth={3} />}
+                  </div>
 
-                <div className="flex-1 min-w-0">
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <p
-                      className={clsx(
-                        "font-medium text-sm truncate",
-                        isCompleted && "line-through text-rpg-muted"
+                  <div className="flex-1 min-w-0">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <p
+                        className={clsx(
+                          "font-medium text-sm truncate",
+                          isCompleted && "line-through text-rpg-muted"
+                        )}
+                      >
+                        {task.title}
+                      </p>
+                      {task.hasDiscipline && (
+                        <span className="inline-flex items-center gap-1 text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-orange-500/15 text-orange-300 border border-orange-500/30 flex-shrink-0">
+                          <Shield className="w-2.5 h-2.5" />
+                          Discipline · {task.taskStreak}d
+                        </span>
                       )}
-                    >
-                      {task.title}
+                      {!task.hasDiscipline && task.willUnlockDisciplineToday && (
+                        <span className="inline-flex items-center gap-1 text-[10px] font-medium px-1.5 py-0.5 rounded-full bg-rpg-sky/10 text-rpg-sky border border-rpg-sky/30 flex-shrink-0">
+                          <Shield className="w-2.5 h-2.5" />
+                          Today unlocks Discipline
+                        </span>
+                      )}
+                      {task.frequency !== "daily" && (
+                        <span className="text-[10px] uppercase px-1.5 py-0.5 rounded bg-rpg-surface border border-rpg-border text-rpg-muted flex-shrink-0">
+                          {task.frequency === "weekly" ? "Weekly" : "Once"}
+                        </span>
+                      )}
+                    </div>
+                    <p className="text-xs text-rpg-muted mt-0.5 truncate">
+                      {ATTR_ICONS[attr?.systemKey ?? ""] ?? "⚡"} {attr?.name ?? "Quest"}
+                      {spec ? ` · ${spec.name}` : ""}
+                      {task.durationMin ? ` · ${task.durationMin}m` : ""}
+                      {task.taskStreak === 1 && !task.hasDiscipline ? " · 🔥 1d streak" : ""}
+                      {task.completionCount > 0 ? ` · ×${task.completionCount} done` : ""}
                     </p>
-                    {task.hasDiscipline && (
-                      <span className="inline-flex items-center gap-1 text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-orange-500/15 text-orange-300 border border-orange-500/30 flex-shrink-0">
-                        <Shield className="w-2.5 h-2.5" />
-                        Discipline · {task.taskStreak}d
-                      </span>
+                  </div>
+
+                  <div
+                    className={clsx(
+                      "text-xs font-bold px-2.5 py-1 rounded-lg flex-shrink-0 text-right border",
+                      isCompleted
+                        ? "bg-rpg-emerald/15 border-rpg-emerald/30 text-rpg-emerald"
+                        : "bg-rpg-accent/15 border-rpg-accent/30 text-rpg-accent"
                     )}
-                    {!task.hasDiscipline && task.willUnlockDisciplineToday && (
-                      <span className="inline-flex items-center gap-1 text-[10px] font-medium px-1.5 py-0.5 rounded-full bg-rpg-sky/10 text-rpg-sky border border-rpg-sky/30 flex-shrink-0">
-                        <Shield className="w-2.5 h-2.5" />
-                        Today unlocks Discipline
-                      </span>
-                    )}
-                    {task.frequency !== "daily" && (
-                      <span className="text-[10px] uppercase px-1.5 py-0.5 rounded bg-rpg-surface border border-rpg-border text-rpg-muted flex-shrink-0">
-                        {task.frequency === "weekly" ? "Weekly" : "Once"}
+                  >
+                    <span>+{task.effectiveXp} XP</span>
+                    {task.repetitionMultiplier > 1 && (
+                      <span className="block text-[10px] font-medium opacity-80">
+                        {task.repetitionMultiplier}× repeat
                       </span>
                     )}
                   </div>
-                  <p className="text-xs text-rpg-muted mt-0.5 truncate">
-                    {ATTR_ICONS[attr?.systemKey ?? ""] ?? "⚡"} {attr?.name ?? "Quest"}
-                    {spec ? ` · ${spec.name}` : ""}
-                    {task.durationMin ? ` · ${task.durationMin}m` : ""}
-                    {task.taskStreak === 1 && !task.hasDiscipline ? " · 🔥 1d streak" : ""}
-                    {task.completionCount > 0 ? ` · ×${task.completionCount} done` : ""}
-                  </p>
-                </div>
+                </button>
 
-                <div
-                  className={clsx(
-                    "text-xs font-bold px-2.5 py-1 rounded-lg flex-shrink-0 text-right border",
-                    isCompleted
-                      ? "bg-rpg-emerald/15 border-rpg-emerald/30 text-rpg-emerald"
-                      : "bg-rpg-accent/15 border-rpg-accent/30 text-rpg-accent"
-                  )}
+                <button
+                  type="button"
+                  disabled={isPending}
+                  onClick={() => setTaskToDelete(task)}
+                  aria-label={`Delete ${task.title}`}
+                  title="Delete task"
+                  className="mr-3 p-2 rounded-lg text-rpg-muted hover:text-rpg-rose hover:bg-rose-950/20 transition-colors flex-shrink-0"
                 >
-                  <span>+{task.effectiveXp} XP</span>
-                  {task.repetitionMultiplier > 1 && (
-                    <span className="block text-[10px] font-medium opacity-80">
-                      {task.repetitionMultiplier}× repeat
-                    </span>
-                  )}
-                </div>
-              </button>
+                  <Trash2 className="w-4 h-4" />
+                </button>
+              </div>
             );
           })}
         </div>
@@ -357,28 +392,42 @@ export function DailyChecklist({
               const attr = attrMap.get(task.attributeId);
               const countToday = debuffCounts[task.id] ?? 0;
               return (
-                <button
+                <div
                   key={task.id}
-                  type="button"
-                  onClick={() => setActiveDebuff(task)}
-                  disabled={isPending}
-                  className="w-full flex items-center gap-3 px-5 py-4 text-left
-                             hover:bg-rose-950/10 transition-colors"
+                  className="flex items-center hover:bg-rose-950/10 transition-colors"
                 >
-                  <div className="w-6 h-6 rounded-lg border-2 border-rpg-rose flex-shrink-0 flex items-center justify-center">
-                    <Minus className="w-3.5 h-3.5 text-rpg-rose" strokeWidth={3} />
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <p className="font-medium text-sm text-rpg-rose truncate">{task.title}</p>
-                    <p className="text-xs text-rpg-muted mt-0.5">
-                      {ATTR_ICONS[attr?.systemKey ?? ""] ?? "⚡"} {attr?.name ?? "?"}
-                      {countToday > 0 && ` · ×${countToday} today`}
-                    </p>
-                  </div>
-                  <div className="text-xs font-bold px-2 py-1 rounded-lg bg-rose-950/30 text-rpg-rose flex-shrink-0">
-                    {task.xpValue} XP
-                  </div>
-                </button>
+                  <button
+                    type="button"
+                    onClick={() => setActiveDebuff(task)}
+                    disabled={isPending}
+                    className="flex-1 min-w-0 flex items-center gap-3 pl-5 pr-2 py-4 text-left"
+                  >
+                    <div className="w-6 h-6 rounded-lg border-2 border-rpg-rose flex-shrink-0 flex items-center justify-center">
+                      <Minus className="w-3.5 h-3.5 text-rpg-rose" strokeWidth={3} />
+                    </div>
+                    <div className="flex-1 min-w-0">
+                      <p className="font-medium text-sm text-rpg-rose truncate">{task.title}</p>
+                      <p className="text-xs text-rpg-muted mt-0.5">
+                        {ATTR_ICONS[attr?.systemKey ?? ""] ?? "⚡"} {attr?.name ?? "Quest"}
+                        {countToday > 0 && ` · ×${countToday} today`}
+                      </p>
+                    </div>
+                    <div className="text-xs font-bold px-2 py-1 rounded-lg bg-rose-950/30 text-rpg-rose flex-shrink-0">
+                      {task.xpValue} XP
+                    </div>
+                  </button>
+
+                  <button
+                    type="button"
+                    disabled={isPending}
+                    onClick={() => setTaskToDelete(task)}
+                    aria-label={`Delete ${task.title}`}
+                    title="Delete task"
+                    className="mr-3 p-2 rounded-lg text-rpg-muted hover:text-rpg-rose hover:bg-rose-950/20 transition-colors flex-shrink-0"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                  </button>
+                </div>
               );
             })}
           </div>
@@ -431,6 +480,53 @@ export function DailyChecklist({
                            rounded-xl py-2.5 text-sm transition-colors disabled:opacity-50"
               >
                 {isPending ? "Logging..." : `Log ${activeDebuff.xpValue} XP`}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Delete Task Confirmation Modal */}
+      {taskToDelete && (
+        <div className="fixed inset-0 z-50 bg-black/70 flex items-end sm:items-center justify-center p-4">
+          <div className="w-full max-w-md rpg-card p-5 space-y-4 border-rpg-rose/40">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2 text-rpg-rose">
+                <Trash2 className="w-5 h-5" />
+                <h4 className="font-semibold">Delete Task?</h4>
+              </div>
+              <button
+                type="button"
+                onClick={() => setTaskToDelete(null)}
+                className="text-rpg-muted hover:text-rpg-text"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="bg-rpg-surface rounded-xl p-4 space-y-1.5">
+              <p className="font-medium text-sm">{taskToDelete.title}</p>
+              <p className="text-xs text-rpg-muted leading-relaxed">
+                Removes this task from your quest board while keeping past earned XP and history intact. Tasks cannot be modified once created.
+              </p>
+            </div>
+
+            <div className="flex gap-3">
+              <button
+                type="button"
+                onClick={() => setTaskToDelete(null)}
+                className="rpg-btn-ghost flex-1"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={isPending}
+                onClick={() => handleDeleteTask(taskToDelete)}
+                className="flex-1 bg-rpg-rose hover:bg-rose-500 text-white font-semibold
+                           rounded-xl py-2.5 text-sm transition-colors disabled:opacity-50"
+              >
+                {isPending ? "Deleting..." : "Delete Task"}
               </button>
             </div>
           </div>
