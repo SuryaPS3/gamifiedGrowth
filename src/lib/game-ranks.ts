@@ -25,7 +25,6 @@ const ATTRIBUTE_CLASSES: Record<string, { title: string; color: string }> = {
   creativity: { title: "Virtuoso", color: "#ec4899" },
   social: { title: "Envoy", color: "#10b981" },
   career: { title: "Artificer", color: "#6366f1" },
-  discipline: { title: "Paladin", color: "#f97316" },
 };
 
 export function getCharacterRank(

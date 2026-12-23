@@ -158,40 +158,40 @@ export const LEXICON: Record<string, LexiconEntry> = {
   resume: { systemAttrKey: "career", weight: 1 },
   "job application": { systemAttrKey: "career", weight: 3 },
 
-  // ── DISCIPLINE ───────────────────────────────────────────────────────────
-  "wake up early": { systemAttrKey: "discipline", weight: 3 },
-  "5am": { systemAttrKey: "discipline", weight: 1 },
-  "6am": { systemAttrKey: "discipline", weight: 1 },
-  "no phone": { systemAttrKey: "discipline", weight: 3 },
-  "screen time": { systemAttrKey: "discipline", weight: 1 },
-  "sleep on time": { systemAttrKey: "discipline", weight: 3 },
-  "early to bed": { systemAttrKey: "discipline", weight: 3 },
-  "no junk": { systemAttrKey: "discipline", weight: 3 },
-  "eat clean": { systemAttrKey: "discipline", weight: 3 },
-  "drink water": { systemAttrKey: "discipline", weight: 3 },
-  "water intake": { systemAttrKey: "discipline", weight: 3 },
-  "daily goal": { systemAttrKey: "discipline", weight: 3 },
-  discipline: { systemAttrKey: "discipline", weight: 1 },
-  anushasan: { systemAttrKey: "discipline", weight: 1 }, // Hindi
+  // ── HABIT ROUTINES & SELF-CONTROL (mapped to Mind / Endurance) ──────────────
+  "wake up early": { systemAttrKey: "mind", weight: 3 },
+  "5am": { systemAttrKey: "mind", weight: 1 },
+  "6am": { systemAttrKey: "mind", weight: 1 },
+  "no phone": { systemAttrKey: "mind", weight: 3 },
+  "screen time": { systemAttrKey: "mind", weight: 1 },
+  "sleep on time": { systemAttrKey: "mind", weight: 3 },
+  "early to bed": { systemAttrKey: "mind", weight: 3 },
+  "no junk": { systemAttrKey: "endurance", weight: 3 },
+  "eat clean": { systemAttrKey: "endurance", weight: 3 },
+  "drink water": { systemAttrKey: "endurance", weight: 3 },
+  "water intake": { systemAttrKey: "endurance", weight: 3 },
+  "daily goal": { systemAttrKey: "mind", weight: 3 },
+  discipline: { systemAttrKey: "mind", weight: 1 },
+  anushasan: { systemAttrKey: "mind", weight: 1 }, // Hindi
 
   // ── DEBUFF TRIGGERS ───────────────────────────────────────────────────────
   // These set is_debuff: true. The negation handler in the categorizer
-  // will flip these to positive Discipline if prefixed with no/zero/avoid/stop.
-  doomscrolling: { systemAttrKey: "discipline", weight: 3, isDebuff: true },
-  doomscroll: { systemAttrKey: "discipline", weight: 3, isDebuff: true },
-  "junk food": { systemAttrKey: "discipline", weight: 3, isDebuff: true },
-  "junkfood": { systemAttrKey: "discipline", weight: 3, isDebuff: true },
-  overslept: { systemAttrKey: "discipline", weight: 3, isDebuff: true },
+  // will flip these to positive habits if prefixed with no/zero/avoid/stop.
+  doomscrolling: { systemAttrKey: "mind", weight: 3, isDebuff: true },
+  doomscroll: { systemAttrKey: "mind", weight: 3, isDebuff: true },
+  "junk food": { systemAttrKey: "endurance", weight: 3, isDebuff: true },
+  "junkfood": { systemAttrKey: "endurance", weight: 3, isDebuff: true },
+  overslept: { systemAttrKey: "mind", weight: 3, isDebuff: true },
   "skipped gym": { systemAttrKey: "strength", weight: 3, isDebuff: true },
   "skipped workout": { systemAttrKey: "strength", weight: 3, isDebuff: true },
   "skipped run": { systemAttrKey: "endurance", weight: 3, isDebuff: true },
-  binge: { systemAttrKey: "discipline", weight: 3, isDebuff: true },
-  "binge watched": { systemAttrKey: "discipline", weight: 3, isDebuff: true },
-  "wasted time": { systemAttrKey: "discipline", weight: 3, isDebuff: true },
-  procrastinated: { systemAttrKey: "discipline", weight: 3, isDebuff: true },
-  procrastination: { systemAttrKey: "discipline", weight: 3, isDebuff: true },
-  "skipped sleep": { systemAttrKey: "discipline", weight: 3, isDebuff: true },
-  "late night": { systemAttrKey: "discipline", weight: 1, isDebuff: true },
+  binge: { systemAttrKey: "mind", weight: 3, isDebuff: true },
+  "binge watched": { systemAttrKey: "mind", weight: 3, isDebuff: true },
+  "wasted time": { systemAttrKey: "mind", weight: 3, isDebuff: true },
+  procrastinated: { systemAttrKey: "mind", weight: 3, isDebuff: true },
+  procrastination: { systemAttrKey: "mind", weight: 3, isDebuff: true },
+  "skipped sleep": { systemAttrKey: "mind", weight: 3, isDebuff: true },
+  "late night": { systemAttrKey: "mind", weight: 1, isDebuff: true },
 };
 
 /** Negation prefixes — when a debuff trigger is negated, it becomes positive Discipline */

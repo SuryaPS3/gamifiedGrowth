@@ -17,12 +17,14 @@
 
 import { revalidatePath } from "next/cache";
 import { dbWs, db } from "@/db/client";
-import { taskLogs, tasks, attributes, badges, userBadges } from "@/db/schema";
+import { taskLogs, tasks, attributes, badges, userBadges, restDays } from "@/db/schema";
 import { requireUser } from "@/lib/session";
 import { calculateLevel, getNewlyUnlockedMilestoneLevels } from "@/lib/leveling.engine";
 import {
   calculateEffectiveCompletionXp,
+  computeTaskDailyStreak,
   extractDurationMinutes,
+  isDisciplineStreakActive,
 } from "@/lib/xp.engine";
 import {
   getPeriodKeyForDate,
@@ -39,6 +41,9 @@ export interface CompleteTaskResult {
   alreadyCompleted?: boolean;
   xpAwarded?: number;
   repetitionMultiplier?: number;
+  hasDiscipline?: boolean;
+  taskStreak?: number;
+  newlyDisciplined?: boolean;
   wasClamped?: boolean;
   levels?: {
     overall: { before: number; after: number };
@@ -151,37 +156,71 @@ export async function completeTaskAction(
 
       if (!attr) throw new Error("ATTR_NOT_FOUND");
 
-      // Compute today's positive XP earned for this attribute (fix M4: debuffs excluded)
-      const [earnedTodayResult, priorCountResult] = await Promise.all([
-        tx
-          .select({ total: sum(taskLogs.xpAwarded) })
-          .from(taskLogs)
-          .where(
-            and(
-              eq(taskLogs.userId, user.id),
-              eq(taskLogs.attributeId, task.attributeId),
-              eq(taskLogs.logDate, logDate),
-              isNull(taskLogs.voidedAt),
-              gt(taskLogs.xpBase, 0) // positive XP only
-            )
-          ),
-        tx
-          .select({ total: count() })
-          .from(taskLogs)
-          .where(
-            and(
-              eq(taskLogs.userId, user.id),
-              eq(taskLogs.taskId, taskId),
-              isNull(taskLogs.voidedAt),
-              gt(taskLogs.xpBase, 0)
-            )
-          ),
-      ]);
+      // Compute today's positive XP earned, prior completions, and unbroken task streak
+      const [earnedTodayResult, priorCountResult, taskDatesRows, restDatesRows] =
+        await Promise.all([
+          tx
+            .select({ total: sum(taskLogs.xpAwarded) })
+            .from(taskLogs)
+            .where(
+              and(
+                eq(taskLogs.userId, user.id),
+                eq(taskLogs.attributeId, task.attributeId),
+                eq(taskLogs.logDate, logDate),
+                isNull(taskLogs.voidedAt),
+                gt(taskLogs.xpBase, 0) // positive XP only
+              )
+            ),
+          tx
+            .select({ total: count() })
+            .from(taskLogs)
+            .where(
+              and(
+                eq(taskLogs.userId, user.id),
+                eq(taskLogs.taskId, taskId),
+                isNull(taskLogs.voidedAt),
+                gt(taskLogs.xpBase, 0)
+              )
+            ),
+          tx
+            .selectDistinct({ logDate: taskLogs.logDate })
+            .from(taskLogs)
+            .where(
+              and(
+                eq(taskLogs.userId, user.id),
+                eq(taskLogs.taskId, taskId),
+                isNull(taskLogs.voidedAt),
+                gt(taskLogs.xpBase, 0),
+                lte(taskLogs.logDate, logDate)
+              )
+            ),
+          tx
+            .select({ restDate: restDays.restDate })
+            .from(restDays)
+            .where(
+              and(
+                eq(restDays.userId, user.id),
+                lte(restDays.restDate, logDate)
+              )
+            ),
+        ]);
+
+      const existingDates = taskDatesRows.map((r) => r.logDate);
+      const restDateList = restDatesRows.map((r) => r.restDate);
+      const streakBefore = computeTaskDailyStreak(existingDates, restDateList, logDate);
+      const streakAfter =
+        task.frequency === "daily"
+          ? computeTaskDailyStreak([...existingDates, logDate], restDateList, logDate)
+          : 0;
+      const hasDiscipline = isDisciplineStreakActive(streakAfter);
+      const newlyDisciplined =
+        !isDisciplineStreakActive(streakBefore) && hasDiscipline;
 
       const priorCompletions = Number(priorCountResult[0]?.total ?? 0);
       const { effectiveXp, multiplier } = calculateEffectiveCompletionXp(
         task.xpValue,
-        priorCompletions
+        priorCompletions,
+        hasDiscipline
       );
 
       const earnedToday = Number(earnedTodayResult[0]?.total ?? 0);
@@ -281,6 +320,9 @@ export async function completeTaskAction(
         alreadyCompleted: false,
         xpAwarded,
         repetitionMultiplier: multiplier,
+        hasDiscipline,
+        taskStreak: streakAfter,
+        newlyDisciplined,
         wasClamped,
         levels: {
           overall: { before: levelsBefore.overall, after: levelsAfter.overall },

@@ -284,7 +284,7 @@ export async function getHistoryData(
     dailyChart,
     restDays: restRows.map((r) => ({ restDate: r.restDate, reason: r.reason })),
     attributes: allAttrs
-      .filter((a) => !a.isArchived)
+      .filter((a) => !a.isArchived && a.systemKey !== "discipline")
       .map((a) => ({
         id: a.id,
         name: a.name,

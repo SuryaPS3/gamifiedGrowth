@@ -39,6 +39,8 @@ export default async function SettingsPage() {
       .orderBy(desc(userCategorizationRules.updatedAt)),
   ]);
 
+  const filteredAttrs = allAttrs.filter((a) => a.systemKey !== "discipline");
+
   return (
     <main className="min-h-dvh bg-rpg-bg pb-24 max-w-lg mx-auto">
       <div className="px-4 pt-6 space-y-4">
@@ -48,7 +50,7 @@ export default async function SettingsPage() {
           avatarUrl={user.avatarUrl ?? null}
           timezone={user.timezone}
           restShieldsPerWeek={user.restShieldsPerWeek}
-          attributes={allAttrs}
+          attributes={filteredAttrs}
           specializations={allSpecs}
           tasks={activeTasks}
           rules={rules}

@@ -34,7 +34,7 @@ interface QuickAddBarProps {
 
 const ATTR_ICONS: Record<string, string> = {
   mind: "🧠", knowledge: "📚", strength: "💪", endurance: "🏃",
-  creativity: "🎸", social: "🤝", career: "💼", discipline: "🛡️",
+  creativity: "🎸", social: "🤝", career: "💼",
 };
 
 const DURATION_PRESETS = [10, 15, 30, 45, 60, 90];
@@ -83,7 +83,6 @@ export function QuickAddBar({
   );
 
   const selectedAttr = selectedAttrId ? attrById.get(selectedAttrId) ?? null : null;
-  const isDisciplineSelected = selectedAttr?.systemKey === "discipline";
 
   const xpBounds = useMemo(
     () =>
@@ -579,10 +578,10 @@ export function QuickAddBar({
               </div>
 
               <div className="flex items-center gap-2">
-                {isDisciplineSelected && (
-                  <span className="flex items-center gap-1 text-[11px] px-2 py-0.5 rounded-full bg-orange-500/15 text-orange-300 border border-orange-500/30">
+                {frequency === "daily" && !isDebuff && (
+                  <span className="flex items-center gap-1 text-[11px] px-2 py-0.5 rounded-full bg-orange-500/10 text-orange-300 border border-orange-500/30">
                     <Shield className="w-3 h-3" />
-                    Discipline {isDebuff ? "+25%" : "+35%"}
+                    Streak grants +35%
                   </span>
                 )}
                 {isXpManual && (

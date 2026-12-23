@@ -37,7 +37,6 @@ export const STARTER_ATTRIBUTES = [
   { systemKey: "creativity", name: "Creativity", color: "#ec4899", icon: "music",     dailyXpCap: 100, sortOrder: 4 },
   { systemKey: "social",     name: "Social",     color: "#10b981", icon: "users",     dailyXpCap: 100, sortOrder: 5 },
   { systemKey: "career",     name: "Career",     color: "#6366f1", icon: "briefcase", dailyXpCap: 100, sortOrder: 6 },
-  { systemKey: "discipline", name: "Discipline", color: "#f97316", icon: "shield",    dailyXpCap: 100, sortOrder: 7 },
 ];
 
 /** Starter specializations — keyed by parent attribute system_key */
@@ -58,5 +57,4 @@ export const STARTER_SPECIALIZATIONS: Record<string, { systemKey: string; name: 
     { systemKey: "programming", name: "Programming", icon: "code" },
     { systemKey: "finance",     name: "Finance",     icon: "trending-up" },
   ],
-  discipline: [],
 };
